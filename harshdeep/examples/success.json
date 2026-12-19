@@ -1,0 +1,211 @@
+{
+  "schema_version": 1,
+  "simulation": true,
+  "source": "python_offline_controller",
+  "trial_id": "71a777ad-00e0-4144-9290-e38e77ae91ec",
+  "scenario": "success",
+  "result": "complete",
+  "physical_success": null,
+  "events": [
+    {
+      "t_seconds": 0.0,
+      "kind": "system",
+      "phase": "ready",
+      "stage": 0,
+      "title": "Offline trial initialized",
+      "details": "Mock agent and mock robot; no network or physical actuation"
+    },
+    {
+      "t_seconds": 0.063,
+      "kind": "audio",
+      "phase": "ready",
+      "stage": 0,
+      "title": "Observation captured",
+      "details": "audio_visual; synthetic",
+      "sample_rate": 48000,
+      "audio_duration_s": 0.7,
+      "rms_dbfs": -45.72,
+      "mode": "audio_visual",
+      "image_count": 0
+    },
+    {
+      "t_seconds": 0.063,
+      "kind": "model",
+      "phase": "pickup",
+      "stage": 1,
+      "title": "pickup_designated_key",
+      "details": "Illustrate designated-key pickup",
+      "confidence": "scripted",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.063,
+      "kind": "rua",
+      "phase": "pickup",
+      "stage": 1,
+      "title": "mock_completed",
+      "details": "Illustrative pickup_designated_key; no hardware command",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.141,
+      "kind": "audio",
+      "phase": "pickup",
+      "stage": 1,
+      "title": "Observation captured",
+      "details": "audio_visual; synthetic",
+      "sample_rate": 48000,
+      "audio_duration_s": 0.7,
+      "rms_dbfs": -45.68,
+      "mode": "audio_visual",
+      "image_count": 0
+    },
+    {
+      "t_seconds": 0.141,
+      "kind": "model",
+      "phase": "approach",
+      "stage": 2,
+      "title": "approach_fixture",
+      "details": "Illustrate approach to vicinity",
+      "confidence": "scripted",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.141,
+      "kind": "rua",
+      "phase": "approach",
+      "stage": 2,
+      "title": "mock_completed",
+      "details": "Illustrative approach_fixture; no hardware command",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.203,
+      "kind": "audio",
+      "phase": "approach",
+      "stage": 2,
+      "title": "Observation captured",
+      "details": "audio_visual; synthetic",
+      "sample_rate": 48000,
+      "audio_duration_s": 0.7,
+      "rms_dbfs": -45.7,
+      "mode": "audio_visual",
+      "image_count": 0
+    },
+    {
+      "t_seconds": 0.203,
+      "kind": "model",
+      "phase": "handoff",
+      "stage": 3,
+      "title": "handoff_audio_only",
+      "details": "Remove visual input and start fresh mock session",
+      "confidence": "scripted",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.203,
+      "kind": "guard",
+      "phase": "handoff",
+      "stage": 3,
+      "title": "Camera detached",
+      "details": "New mock model session; images forbidden",
+      "mode": "audio_only"
+    },
+    {
+      "t_seconds": 0.375,
+      "kind": "audio",
+      "phase": "handoff",
+      "stage": 3,
+      "title": "Observation captured",
+      "details": "audio_only; synthetic",
+      "sample_rate": 48000,
+      "audio_duration_s": 0.7,
+      "rms_dbfs": -45.72,
+      "mode": "audio_only",
+      "image_count": 0
+    },
+    {
+      "t_seconds": 0.375,
+      "kind": "model",
+      "phase": "listen",
+      "stage": 4,
+      "title": "observe_audio",
+      "details": "Capture a mock acoustic observation",
+      "confidence": "scripted",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.375,
+      "kind": "rua",
+      "phase": "listen",
+      "stage": 4,
+      "title": "mock_completed",
+      "details": "Illustrative observe_audio; no hardware command",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.5,
+      "kind": "audio",
+      "phase": "listen",
+      "stage": 4,
+      "title": "Observation captured",
+      "details": "audio_only; synthetic",
+      "sample_rate": 48000,
+      "audio_duration_s": 0.7,
+      "rms_dbfs": -33.86,
+      "mode": "audio_only",
+      "image_count": 0
+    },
+    {
+      "t_seconds": 0.5,
+      "kind": "model",
+      "phase": "reassess",
+      "stage": 5,
+      "title": "reassess",
+      "details": "Illustrate reevaluation of interaction state",
+      "confidence": "scripted",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.5,
+      "kind": "rua",
+      "phase": "reassess",
+      "stage": 5,
+      "title": "mock_completed",
+      "details": "Illustrative reassess; no hardware command",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.594,
+      "kind": "audio",
+      "phase": "reassess",
+      "stage": 5,
+      "title": "Observation captured",
+      "details": "audio_only; synthetic",
+      "sample_rate": 48000,
+      "audio_duration_s": 0.7,
+      "rms_dbfs": -33.86,
+      "mode": "audio_only",
+      "image_count": 0
+    },
+    {
+      "t_seconds": 0.594,
+      "kind": "model",
+      "phase": "verify",
+      "stage": 6,
+      "title": "verify_independently",
+      "details": "Ask for independent simulated completion check",
+      "confidence": "scripted",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.594,
+      "kind": "guard",
+      "phase": "complete",
+      "stage": 6,
+      "title": "Mock verification passed",
+      "details": "Illustrative endpoint, not physical success",
+      "independent_mock": true
+    }
+  ]
+}
