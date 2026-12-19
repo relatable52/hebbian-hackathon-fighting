@@ -260,3 +260,38 @@ RUA rejects top-level `arms` and `controllers` in `server.json`. Run
 The `work` variable in the justfile sets the runtime directory to
 `/tmp/hebbian-server`. RUA writes the resolved arm settings and creates
 `arm.plant.sock` there. Use a separate work directory for each running server.
+
+## Cube vision, state tracking and solver
+
+[vision/](vision/README.md) is a standalone Python package (`cube-vision`) with
+its own `uv` environment for developing face scanning, color resolution, cube
+state tracking, Kociemba solving, and single-arm move compilation side-by-side
+with the simulator and RUA controller.
+
+```sh
+cd duong_chinh/vision
+uv sync --python 3.14 --python-preference only-managed
+uv run pytest -v
+```
+
+### Solve from six face photos
+
+Pass a folder of six cube photos (any filenames, any 90° photo rotation) for a
+standard Western cube (`U`=White, `R`=Red, `F`=Green, `D`=Yellow, `L`=Orange,
+`B`=Blue):
+
+```sh
+uv run python -m cube_vision solve-photos test_photos \
+    --infer-faces --auto-orient --mode auto \
+    --debug-out debug_out/my_cube.png
+```
+
+| Module | What it handles |
+| --- | --- |
+| [vision/src/cube_vision/scanner.py](vision/src/cube_vision/scanner.py) | Auto 3×3 tile-lattice homography extraction (works on stickerless and stickered cubes), ROI/full modes, glare-trimmed median RGB sampling, synthetic photo generation, and annotated debug PNG rendering. |
+| [vision/src/cube_vision/color_resolver.py](vision/src/cube_vision/color_resolver.py) | Center-anchored CIEDE2000 + Hungarian assignment over the 12 edges and 8 corners, minimum-cost parity repair, and `--auto-orient` search across all 4,096 face rotations. |
+| [vision/src/cube_vision/cube_model.py](vision/src/cube_vision/cube_model.py) | 3D-derived 54-facelet state tracker, 24-orientation tracker, and Rubik’s cube group invariant checks. |
+| [vision/src/cube_vision/solver.py](vision/src/cube_vision/solver.py) | Kociemba two-phase solver and 24-state DP compiler that translates standard 6-face solutions into minimum-cost `REORIENT` + `TURN_TOP` (`U` / `U'` / `U2`) actions with workbench yaw angles (`-90°`, `+90°`, `+180°`). |
+
+See [vision/README.md](vision/README.md) for all CLI options (`--no-z-roll`,
+`--no-double-rot`, `roi.json`, `make-sample-photos`, and `solve-string`).
