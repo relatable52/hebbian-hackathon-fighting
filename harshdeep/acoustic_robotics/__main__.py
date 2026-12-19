@@ -13,6 +13,7 @@ from .controller import Controller, ObservationManager
 from .dataset import write_manifest
 from .robot import MockRobot
 from .trace import Trace
+from .realtime import prepare_recordings, inspect_stream
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -79,6 +80,22 @@ def main():
         print(json.dumps({k:v for k,v in summary.items() if k not in ("reference","heldout")}, indent=2))
         print(f"Manifest: {args.out.resolve()}")
     a.set_defaults(func=data)
+    p = sub.add_parser("prepare-replay", help="Decode 18 original videos into local-only PCM WAVs")
+    p.add_argument("--source", type=Path, required=True)
+    p.add_argument("--out", type=Path, default=ROOT/"data"/"local"/"replay")
+    def prep(args):
+        manifest = prepare_recordings(args.source, ROOT/"data"/"replay_annotations.json", args.out)
+        print(f"Prepared {len(manifest['clips'])} recordings: {args.out.resolve()}")
+        print("Load the output folder in the local viewer. Do not commit raw recordings.")
+    p.set_defaults(func=prep)
+    r = sub.add_parser("stream-replay", help="Replay a local PCM16 WAV at original speed")
+    r.add_argument("wav", type=Path)
+    r.add_argument("--window", type=float, default=.25)
+    r.add_argument("--out", type=Path, default=ROOT/"runs"/"audio_stream.json")
+    def stream(args):
+        result = inspect_stream(args.wav, args.window, args.out)
+        print(f"Streamed {result['frames']} samples at {result['sample_rate']} Hz; log: {args.out.resolve()}")
+    r.set_defaults(func=stream)
     args = parser.parse_args()
     try:
         args.func(args)

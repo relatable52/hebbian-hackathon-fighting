@@ -1,0 +1,864 @@
+{
+  "schema_version": 1,
+  "description": "Approximate visual annotations from supplied videos; not model predictions. Candidate acoustic events are exploratory detections.",
+  "clips": [
+    {
+      "clip_id": 1,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.06.mp4",
+      "wav": "clip_01.wav",
+      "duration_s": 1.451,
+      "segments": [
+        {
+          "start_s": 0,
+          "end_s": 1.35,
+          "label": "no_contact"
+        }
+      ],
+      "candidate_transients_s": [
+        0.0925,
+        1.0725,
+        1.3275
+      ]
+    },
+    {
+      "clip_id": 2,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.08.mp4",
+      "wav": "clip_02.wav",
+      "duration_s": 8.363,
+      "segments": [
+        {
+          "start_s": 0,
+          "end_s": 0.4,
+          "label": "no_contact"
+        },
+        {
+          "start_s": 0.65,
+          "end_s": 3.1,
+          "label": "preinsertion_contact"
+        },
+        {
+          "start_s": 3.3,
+          "end_s": 5.1,
+          "label": "insertion_transition"
+        },
+        {
+          "start_s": 5.1,
+          "end_s": 7.9,
+          "label": "seated_manipulation"
+        }
+      ],
+      "candidate_transients_s": [
+        0.8975,
+        1.2775,
+        1.5575,
+        1.7275,
+        2.1675,
+        2.2575,
+        2.6275,
+        3.4775,
+        3.5675,
+        3.9125,
+        4.4175,
+        4.7875,
+        4.8725,
+        5.0925,
+        5.4875,
+        5.5825,
+        5.9675,
+        6.4625,
+        6.6625,
+        6.7575,
+        6.9875,
+        7.8625
+      ]
+    },
+    {
+      "clip_id": 3,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.35 (1).mp4",
+      "wav": "clip_03.wav",
+      "duration_s": 4.843,
+      "segments": [
+        {
+          "start_s": 0.1,
+          "end_s": 2.6,
+          "label": "seated_manipulation"
+        },
+        {
+          "start_s": 2.75,
+          "end_s": 3.5,
+          "label": "withdrawal"
+        },
+        {
+          "start_s": 3.7,
+          "end_s": 4.25,
+          "label": "no_contact"
+        }
+      ],
+      "candidate_transients_s": [
+        1.2775,
+        1.3675,
+        2.4825,
+        2.5625,
+        2.7475,
+        2.8525,
+        3.0125,
+        3.2875,
+        3.4475,
+        3.5575,
+        3.8575,
+        3.9525,
+        4.1675,
+        4.3475
+      ]
+    },
+    {
+      "clip_id": 4,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.35 (2).mp4",
+      "wav": "clip_04.wav",
+      "duration_s": 7.019,
+      "segments": [
+        {
+          "start_s": 0,
+          "end_s": 0.3,
+          "label": "no_contact"
+        },
+        {
+          "start_s": 0.5,
+          "end_s": 1.55,
+          "label": "insertion_transition"
+        },
+        {
+          "start_s": 1.8,
+          "end_s": 5.1,
+          "label": "seated_manipulation"
+        },
+        {
+          "start_s": 5.25,
+          "end_s": 6.15,
+          "label": "withdrawal"
+        },
+        {
+          "start_s": 6.35,
+          "end_s": 6.8,
+          "label": "no_contact"
+        }
+      ],
+      "candidate_transients_s": [
+        0.9725,
+        1.0825,
+        1.6775,
+        1.8075,
+        1.8875,
+        2.1075,
+        2.2675,
+        2.4475,
+        3.1575,
+        3.2875,
+        3.5875,
+        3.6875,
+        4.1625,
+        4.2875,
+        4.8575,
+        4.9575,
+        5.6475,
+        5.7925
+      ]
+    },
+    {
+      "clip_id": 5,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.35 (3).mp4",
+      "wav": "clip_05.wav",
+      "duration_s": 9.003,
+      "segments": [
+        {
+          "start_s": 0.1,
+          "end_s": 2.65,
+          "label": "preinsertion_contact"
+        },
+        {
+          "start_s": 2.8,
+          "end_s": 3.7,
+          "label": "insertion_transition"
+        },
+        {
+          "start_s": 3.95,
+          "end_s": 7.8,
+          "label": "seated_manipulation"
+        },
+        {
+          "start_s": 8.1,
+          "end_s": 8.85,
+          "label": "seated_idle"
+        }
+      ],
+      "candidate_transients_s": [
+        0.5025,
+        1.5375,
+        2.1525,
+        2.5225,
+        3.7575,
+        3.8775,
+        4.8025,
+        4.9775,
+        5.1675,
+        5.7225,
+        6.0525,
+        6.2675,
+        6.9175,
+        7.0175
+      ]
+    },
+    {
+      "clip_id": 6,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.35 (4).mp4",
+      "wav": "clip_06.wav",
+      "duration_s": 2.304,
+      "segments": [
+        {
+          "start_s": 0.05,
+          "end_s": 1.1,
+          "label": "withdrawal"
+        },
+        {
+          "start_s": 1.4,
+          "end_s": 2.1,
+          "label": "no_contact"
+        }
+      ],
+      "candidate_transients_s": [
+        0.0475,
+        0.9525,
+        1.2975,
+        1.4375,
+        1.6925,
+        1.8225,
+        2.0475,
+        2.2625
+      ]
+    },
+    {
+      "clip_id": 7,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.35.mp4",
+      "wav": "clip_07.wav",
+      "duration_s": 8.32,
+      "segments": [
+        {
+          "start_s": 0.1,
+          "end_s": 3.15,
+          "label": "preinsertion_contact"
+        },
+        {
+          "start_s": 3.35,
+          "end_s": 4.75,
+          "label": "insertion_transition"
+        },
+        {
+          "start_s": 5,
+          "end_s": 7.25,
+          "label": "seated_manipulation"
+        },
+        {
+          "start_s": 7.8,
+          "end_s": 8.15,
+          "label": "seated_idle"
+        }
+      ],
+      "candidate_transients_s": [
+        0.5825,
+        1.1675,
+        1.6225,
+        1.9925,
+        2.5725,
+        2.8375,
+        2.9975,
+        3.1525,
+        3.7275,
+        4.0975,
+        4.2375,
+        4.4775,
+        4.9275,
+        5.3425,
+        5.4925,
+        5.5775,
+        5.9275,
+        6.3425,
+        6.4425,
+        7.7075,
+        7.8525,
+        8.0475
+      ]
+    },
+    {
+      "clip_id": 8,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.36 (1).mp4",
+      "wav": "clip_08.wav",
+      "duration_s": 8.512,
+      "segments": [
+        {
+          "start_s": 0.3,
+          "end_s": 1.3,
+          "label": "insertion_transition"
+        },
+        {
+          "start_s": 1.5,
+          "end_s": 6.35,
+          "label": "seated_manipulation"
+        },
+        {
+          "start_s": 6.5,
+          "end_s": 7.2,
+          "label": "withdrawal"
+        },
+        {
+          "start_s": 7.4,
+          "end_s": 8.1,
+          "label": "no_contact"
+        }
+      ],
+      "candidate_transients_s": [
+        0.6825,
+        1.1425,
+        1.4475,
+        1.8225,
+        2.0475,
+        2.2825,
+        2.3725,
+        2.6475,
+        2.7375,
+        2.8275,
+        3.2275,
+        3.3225,
+        3.7575,
+        4.7125,
+        5.5925,
+        5.8075,
+        5.9175,
+        6.1475,
+        6.6725,
+        6.9375,
+        7.3375,
+        7.4825,
+        7.6475,
+        7.8125,
+        8.4425
+      ]
+    },
+    {
+      "clip_id": 9,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.36 (2).mp4",
+      "wav": "clip_09.wav",
+      "duration_s": 9.323,
+      "segments": [
+        {
+          "start_s": 0.1,
+          "end_s": 4.95,
+          "label": "preinsertion_contact"
+        },
+        {
+          "start_s": 5.05,
+          "end_s": 5.85,
+          "label": "insertion_transition"
+        },
+        {
+          "start_s": 6.05,
+          "end_s": 7.5,
+          "label": "seated_manipulation"
+        }
+      ],
+      "candidate_transients_s": [
+        1.7075,
+        2.1375,
+        2.6575,
+        2.8625,
+        3.2575,
+        3.6125,
+        3.9575,
+        4.3475,
+        4.6525,
+        4.7875,
+        4.9175,
+        5.3825,
+        5.8125,
+        6.1175,
+        6.5075,
+        6.5875,
+        6.8675,
+        7.2475,
+        7.4025,
+        7.6125,
+        7.9825,
+        9.2375
+      ]
+    },
+    {
+      "clip_id": 10,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.36 (3).mp4",
+      "wav": "clip_10.wav",
+      "duration_s": 6.016,
+      "segments": [
+        {
+          "start_s": 0,
+          "end_s": 0.75,
+          "label": "no_contact"
+        },
+        {
+          "start_s": 1.5,
+          "end_s": 2.4,
+          "label": "insertion_transition"
+        },
+        {
+          "start_s": 2.6,
+          "end_s": 4.55,
+          "label": "seated_manipulation"
+        },
+        {
+          "start_s": 4.65,
+          "end_s": 5.2,
+          "label": "withdrawal"
+        },
+        {
+          "start_s": 5.4,
+          "end_s": 5.9,
+          "label": "no_contact"
+        }
+      ],
+      "candidate_transients_s": [
+        0.5575,
+        0.6575,
+        1.8575,
+        2.0325,
+        2.1725,
+        2.5975,
+        2.7375,
+        2.8275,
+        2.9075,
+        3.2025,
+        3.7875,
+        3.8975,
+        4.6025,
+        4.8275
+      ]
+    },
+    {
+      "clip_id": 11,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.36.mp4",
+      "wav": "clip_11.wav",
+      "duration_s": 6.592,
+      "segments": [
+        {
+          "start_s": 0.35,
+          "end_s": 1.3,
+          "label": "insertion_transition"
+        },
+        {
+          "start_s": 1.5,
+          "end_s": 5.7,
+          "label": "seated_manipulation"
+        },
+        {
+          "start_s": 6.05,
+          "end_s": 6.4,
+          "label": "seated_idle"
+        }
+      ],
+      "candidate_transients_s": [
+        0.9625,
+        1.5825,
+        1.9025,
+        2.3575,
+        2.4975,
+        3.0175,
+        3.1025,
+        3.2725,
+        4.3775,
+        4.5625,
+        4.8625,
+        5.4975
+      ]
+    },
+    {
+      "clip_id": 12,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.37 (1).mp4",
+      "wav": "clip_12.wav",
+      "duration_s": 5.376,
+      "segments": [
+        {
+          "start_s": 0,
+          "end_s": 0.3,
+          "label": "no_contact"
+        },
+        {
+          "start_s": 0.4,
+          "end_s": 1.25,
+          "label": "insertion_transition"
+        },
+        {
+          "start_s": 1.5,
+          "end_s": 3.6,
+          "label": "seated_manipulation"
+        },
+        {
+          "start_s": 3.7,
+          "end_s": 4.55,
+          "label": "withdrawal"
+        },
+        {
+          "start_s": 4.7,
+          "end_s": 5.2,
+          "label": "no_contact"
+        }
+      ],
+      "candidate_transients_s": [
+        0.7175,
+        1.1875,
+        1.6475,
+        1.7975,
+        2.1275,
+        2.2125,
+        2.3075,
+        2.4975,
+        3.1725,
+        3.4075,
+        3.6525,
+        4.2175
+      ]
+    },
+    {
+      "clip_id": 13,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.37 (2).mp4",
+      "wav": "clip_13.wav",
+      "duration_s": 8.981,
+      "segments": [
+        {
+          "start_s": 0.1,
+          "end_s": 1.9,
+          "label": "preinsertion_contact"
+        },
+        {
+          "start_s": 2,
+          "end_s": 2.9,
+          "label": "insertion_transition"
+        },
+        {
+          "start_s": 3.1,
+          "end_s": 6.8,
+          "label": "seated_manipulation"
+        },
+        {
+          "start_s": 7,
+          "end_s": 7.8,
+          "label": "withdrawal"
+        },
+        {
+          "start_s": 8.05,
+          "end_s": 8.7,
+          "label": "no_contact"
+        }
+      ],
+      "candidate_transients_s": [
+        0.8925,
+        1.1725,
+        1.6175,
+        1.9325,
+        2.0325,
+        2.1475,
+        2.5075,
+        2.9025,
+        2.9875,
+        3.1625,
+        3.8275,
+        3.9525,
+        5.9875,
+        6.1125,
+        6.3275,
+        7.0525,
+        7.2625,
+        7.4825
+      ]
+    },
+    {
+      "clip_id": 14,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.37.mp4",
+      "wav": "clip_14.wav",
+      "duration_s": 9.387,
+      "segments": [
+        {
+          "start_s": 0,
+          "end_s": 0.55,
+          "label": "no_contact"
+        },
+        {
+          "start_s": 0.85,
+          "end_s": 2.15,
+          "label": "preinsertion_contact"
+        },
+        {
+          "start_s": 2.35,
+          "end_s": 3.2,
+          "label": "insertion_transition"
+        },
+        {
+          "start_s": 3.45,
+          "end_s": 9.2,
+          "label": "seated_manipulation"
+        }
+      ],
+      "candidate_transients_s": [
+        1.0875,
+        1.5575,
+        1.9125,
+        2.2475,
+        3.0675,
+        3.3325,
+        3.4775,
+        3.6525,
+        4.0125,
+        4.1575,
+        4.4925,
+        5.6175,
+        5.9275,
+        6.5975,
+        6.7925,
+        7.3825,
+        7.8075,
+        8.1825,
+        8.4075,
+        8.5475,
+        8.8525,
+        8.9875,
+        9.2725
+      ]
+    },
+    {
+      "clip_id": 15,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.38 (1).mp4",
+      "wav": "clip_15.wav",
+      "duration_s": 11.029,
+      "segments": [
+        {
+          "start_s": 0.35,
+          "end_s": 5.3,
+          "label": "preinsertion_contact"
+        },
+        {
+          "start_s": 7.75,
+          "end_s": 9.2,
+          "label": "insertion_transition"
+        },
+        {
+          "start_s": 9.75,
+          "end_s": 10.65,
+          "label": "seated_idle"
+        }
+      ],
+      "candidate_transients_s": [
+        0.5375,
+        0.8675,
+        1.1275,
+        1.4125,
+        1.6825,
+        1.9675,
+        2.2125,
+        2.5275,
+        2.8225,
+        3.0625,
+        3.2725,
+        3.6975,
+        3.9025,
+        4.0775,
+        4.2675,
+        4.5275,
+        4.8425,
+        5.0975,
+        5.3675,
+        5.5875,
+        5.7875,
+        5.9575,
+        6.2175,
+        6.3825,
+        6.5525,
+        6.7425,
+        6.8925,
+        7.1325,
+        7.2325,
+        7.5775,
+        7.7825,
+        7.8775,
+        7.9625,
+        8.2275,
+        8.5175,
+        8.6125,
+        8.9525,
+        9.1425
+      ]
+    },
+    {
+      "clip_id": 16,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.38.mp4",
+      "wav": "clip_16.wav",
+      "duration_s": 7.616,
+      "segments": [
+        {
+          "start_s": 0,
+          "end_s": 0.55,
+          "label": "no_contact"
+        },
+        {
+          "start_s": 0.85,
+          "end_s": 2.25,
+          "label": "preinsertion_contact"
+        },
+        {
+          "start_s": 2.4,
+          "end_s": 3.2,
+          "label": "insertion_transition"
+        },
+        {
+          "start_s": 3.4,
+          "end_s": 5.85,
+          "label": "seated_manipulation"
+        },
+        {
+          "start_s": 6,
+          "end_s": 6.8,
+          "label": "withdrawal"
+        },
+        {
+          "start_s": 7.05,
+          "end_s": 7.45,
+          "label": "no_contact"
+        }
+      ],
+      "candidate_transients_s": [
+        1.6575,
+        2.2075,
+        2.3675,
+        2.9275,
+        3.0325,
+        3.3325,
+        3.6575,
+        3.7725,
+        4.0325,
+        4.1275,
+        4.2975,
+        4.3775,
+        4.8775,
+        5.3425,
+        5.4525,
+        5.6525,
+        6.2425,
+        6.3825,
+        6.6775
+      ]
+    },
+    {
+      "clip_id": 17,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.39 (1).mp4",
+      "wav": "clip_17.wav",
+      "duration_s": 5.013,
+      "segments": [
+        {
+          "start_s": 0,
+          "end_s": 0.3,
+          "label": "no_contact"
+        },
+        {
+          "start_s": 0.4,
+          "end_s": 1.45,
+          "label": "insertion_transition"
+        },
+        {
+          "start_s": 1.55,
+          "end_s": 3.55,
+          "label": "seated_manipulation"
+        },
+        {
+          "start_s": 3.65,
+          "end_s": 4.25,
+          "label": "withdrawal"
+        },
+        {
+          "start_s": 4.45,
+          "end_s": 4.8,
+          "label": "no_contact"
+        }
+      ],
+      "candidate_transients_s": [
+        0.4025,
+        0.5925,
+        1.0925,
+        1.4475,
+        1.5425,
+        1.9575,
+        2.0625,
+        2.1925,
+        2.3725,
+        2.4525,
+        2.6525,
+        3.3425,
+        3.4875,
+        3.5875,
+        3.9175,
+        4.0225,
+        4.1075,
+        4.1875
+      ]
+    },
+    {
+      "clip_id": 18,
+      "source_file": "WhatsApp Video 2026-12-19 at 18.09.39.mp4",
+      "wav": "clip_18.wav",
+      "duration_s": 8.512,
+      "segments": [
+        {
+          "start_s": 0.1,
+          "end_s": 2.5,
+          "label": "preinsertion_contact"
+        },
+        {
+          "start_s": 2.65,
+          "end_s": 3.6,
+          "label": "insertion_transition"
+        },
+        {
+          "start_s": 3.8,
+          "end_s": 8.3,
+          "label": "seated_manipulation"
+        }
+      ],
+      "candidate_transients_s": [
+        0.4425,
+        0.7825,
+        1.1025,
+        1.3975,
+        1.6775,
+        1.9525,
+        2.2225,
+        2.4725,
+        2.5775,
+        2.7175,
+        3.0675,
+        3.1775,
+        3.6775,
+        3.9325,
+        4.2675,
+        4.6575,
+        4.9925,
+        5.1175,
+        5.3975,
+        5.7725,
+        6.0825,
+        6.4425,
+        6.7375,
+        6.8925,
+        7.0375,
+        7.3575,
+        7.5625,
+        7.6875,
+        7.8275,
+        7.9525,
+        8.0875
+      ]
+    }
+  ]
+}

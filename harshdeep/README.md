@@ -29,7 +29,40 @@ Python. Optional JavaScript regression check (requires Node.js):
 
 ```powershell
 node tests/test_trace_replay.cjs
+node tests/test_wav_dsp.cjs
 ```
+
+## Replay the 18 original recordings (no lock or robot required)
+
+Install FFmpeg and ensure `ffmpeg` is available on PATH. From `harshdeep/`:
+
+```powershell
+python -m acoustic_robotics prepare-replay --source "C:\Users\harsh\Downloads\HebianOpenAI\Videos"
+python -m acoustic_robotics stream-replay data/local/replay/clip_01.wav --window 0.25
+```
+
+Preparation decodes the original audio to mono 48 kHz PCM16 without normalization,
+creates `data/local/replay/replay_manifest.json`, and keeps all raw WAVs ignored
+by Git. If this folder already exists, you can reuse it; choose `--out` for a
+different output folder instead of overwriting recordings.
+
+Open `web/index.html`, click **Load recordings**, select the prepared
+`data/local/replay` folder, choose a recording, and press Play on the audio
+control. The audio playhead drives the actual PCM waveform, FFT spectrogram,
+measured spectral features and annotated schematic scene. Positions in the scene
+are illustrative; reference annotations are approximate visual labels, not model
+predictions. The viewer never transfers files or dispatches model or robot calls.
+Choose **Load single WAV** for an arbitrary mono PCM16 recording without labels.
+Click **Exit replay** to return to the scripted controller demo.
+
+`stream-replay` exercises contiguous sample windows with a monotonic, original-
+speed clock. It reports rolling digital RMS and delivery lag and writes metrics
+to `runs/audio_stream.json`. It does not perform classification or send commands.
+`TimedReplayAudio` implements the same capture contract as the existing audio
+sources. This is a replay harness, not a validated low-latency hardware loop.
+The browser and Python replay are independent offline paths (not a shared live
+connection). Replay audio metrics can differ from earlier dataset statistics due
+to different DSP window sizes and aggregation.
 
 ## Components
 
@@ -43,6 +76,7 @@ node tests/test_trace_replay.cjs
 | controller.py | Sequential observe → decide → validate → execute → observe loop |
 | trace.py | Timestamped JSON trace; excludes raw audio and camera bytes |
 | dataset.py | Verify local reference dataset and split by whole source recording |
+| realtime.py | Original-speed PCM window stream, replay preparation and timestamp/lag logs |
 | web/ | Orbitable 3D viewer, state inspector, synthetic waveforms, trace replay |
 | data/ | Measured aggregate state statistics from the 18 reference recordings |
 
