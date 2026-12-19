@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "simulation": true,
+  "source": "python_offline_controller",
+  "trial_id": "78d32be4-8890-4713-a2d2-d1e8bb63d498",
+  "scenario": "uncertain",
+  "result": "aborted",
+  "physical_success": null,
+  "events": [
+    {
+      "t_seconds": 0.0,
+      "kind": "system",
+      "phase": "ready",
+      "stage": 0,
+      "title": "Offline trial initialized",
+      "details": "Mock agent and mock robot; no network or physical actuation"
+    },
+    {
+      "t_seconds": 0.094,
+      "kind": "audio",
+      "phase": "ready",
+      "stage": 0,
+      "title": "Observation captured",
+      "details": "audio_visual; synthetic",
+      "sample_rate": 48000,
+      "audio_duration_s": 0.7,
+      "rms_dbfs": -45.72,
+      "mode": "audio_visual",
+      "image_count": 0
+    },
+    {
+      "t_seconds": 0.094,
+      "kind": "model",
+      "phase": "pickup",
+      "stage": 1,
+      "title": "pickup_designated_key",
+      "details": "Illustrate designated-key pickup",
+      "confidence": "scripted",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.094,
+      "kind": "rua",
+      "phase": "pickup",
+      "stage": 1,
+      "title": "mock_completed",
+      "details": "Illustrative pickup_designated_key; no hardware command",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.187,
+      "kind": "audio",
+      "phase": "pickup",
+      "stage": 1,
+      "title": "Observation captured",
+      "details": "audio_visual; synthetic",
+      "sample_rate": 48000,
+      "audio_duration_s": 0.7,
+      "rms_dbfs": -45.68,
+      "mode": "audio_visual",
+      "image_count": 0
+    },
+    {
+      "t_seconds": 0.187,
+      "kind": "model",
+      "phase": "approach",
+      "stage": 2,
+      "title": "approach_fixture",
+      "details": "Illustrate approach to vicinity",
+      "confidence": "scripted",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.187,
+      "kind": "rua",
+      "phase": "approach",
+      "stage": 2,
+      "title": "mock_completed",
+      "details": "Illustrative approach_fixture; no hardware command",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.281,
+      "kind": "audio",
+      "phase": "approach",
+      "stage": 2,
+      "title": "Observation captured",
+      "details": "audio_visual; synthetic",
+      "sample_rate": 48000,
+      "audio_duration_s": 0.7,
+      "rms_dbfs": -45.7,
+      "mode": "audio_visual",
+      "image_count": 0
+    },
+    {
+      "t_seconds": 0.281,
+      "kind": "model",
+      "phase": "handoff",
+      "stage": 3,
+      "title": "handoff_audio_only",
+      "details": "Remove visual input and start fresh mock session",
+      "confidence": "scripted",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.281,
+      "kind": "guard",
+      "phase": "handoff",
+      "stage": 3,
+      "title": "Camera detached",
+      "details": "New mock model session; images forbidden",
+      "mode": "audio_only"
+    },
+    {
+      "t_seconds": 0.359,
+      "kind": "audio",
+      "phase": "handoff",
+      "stage": 3,
+      "title": "Observation captured",
+      "details": "audio_only; synthetic",
+      "sample_rate": 48000,
+      "audio_duration_s": 0.7,
+      "rms_dbfs": -45.72,
+      "mode": "audio_only",
+      "image_count": 0
+    },
+    {
+      "t_seconds": 0.359,
+      "kind": "model",
+      "phase": "listen",
+      "stage": 4,
+      "title": "observe_audio",
+      "details": "Capture a mock acoustic observation",
+      "confidence": "scripted",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.359,
+      "kind": "rua",
+      "phase": "listen",
+      "stage": 4,
+      "title": "mock_completed",
+      "details": "Illustrative observe_audio; no hardware command",
+      "simulated": true
+    },
+    {
+      "t_seconds": 0.484,
+      "kind": "audio",
+      "phase": "listen",
+      "stage": 4,
+      "title": "Observation captured",
+      "details": "audio_only; synthetic",
+      "sample_rate": 48000,
+      "audio_duration_s": 0.7,
+      "rms_dbfs": -33.86,
+      "mode": "audio_only",
+      "image_count": 0
+    },
+    {
+      "t_seconds": 0.484,
+      "kind": "guard",
+      "phase": "aborted",
+      "stage": 4,
+      "title": "Trial aborted",
+      "details": "Scripted ambiguity scenario; no completion claim",
+      "aborted_from": "listen"
+    }
+  ]
+}
