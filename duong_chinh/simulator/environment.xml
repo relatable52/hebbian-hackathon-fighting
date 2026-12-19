@@ -1,0 +1,27 @@
+<mujoco model="SO-101 Workbench">
+  <statistic center="0.14 0 0.16" extent="0.52"/>
+  <visual>
+    <global azimuth="125" elevation="-22"/>
+    <headlight ambient=".38 .38 .4" diffuse=".55 .55 .55" specular=".15 .15 .15"/>
+    <quality shadowsize="2048"/>
+  </visual>
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1=".32 .42 .53" rgb2=".08 .13 .19" width="256" height="1536"/>
+    <texture name="tiles" type="2d" builtin="checker" rgb1=".17 .21 .26" rgb2=".19 .23 .28" width="128" height="128"/>
+    <material name="floor" texture="tiles" texuniform="true" texrepeat="1 1"/>
+    <material name="steel" rgba=".11 .16 .2 1"/>
+  </asset>
+  <worldbody>
+    <light pos=".4 -.5 1.6" dir="-.2 .3 -1" type="directional" diffuse=".55 .55 .55"/>
+    <geom type="plane" pos="0 0 -.75" size="0 0 .05" material="floor"/>
+    <body name="bench" pos=".18 0 0">
+      <geom name="tabletop" type="box" size=".47 .4 .02" pos="0 0 -.02" rgba=".78 .64 .46 1"/>
+      <geom type="box" size=".45 .38 .015" pos="0 0 -.055" material="steel"/>
+      <replicate count="2" offset=".8 0 0">
+        <replicate count="2" offset="0 .66 0">
+          <geom type="box" size=".025 .025 .34" pos="-.4 -.33 -.41" material="steel"/>
+        </replicate>
+      </replicate>
+    </body>
+  </worldbody>
+</mujoco>

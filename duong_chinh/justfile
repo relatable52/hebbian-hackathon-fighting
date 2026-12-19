@@ -1,0 +1,103 @@
+config := justfile_directory() / "config"
+work := "/tmp/hebbian-server"
+
+# List available commands
+default:
+    @just --list
+
+# Sync RUA's Python environment and prepare SO-101 model files
+setup:
+    cd ../rua && uv sync --locked && uv run --locked rua-dev setup
+
+# Resolve the controller and arm configuration without starting the server
+check:
+    cd ../rua && uv run --locked cargo run --locked -p hebbian-rua-server -- check-setup \
+        --config "{{config}}/server.json" \
+        --configuration-directory "{{config}}/store"
+
+# Start the local RUA server with the single-arm simulator profile
+server:
+    cd ../rua && uv run --locked cargo run --locked -p hebbian-rua-server -- serve \
+        --local-only-no-remote-cameras \
+        --config "{{config}}/server.json" \
+        --configuration-directory "{{config}}/store" \
+        --work-directory "{{work}}" \
+        --simulator-connect-seconds 120
+
+# Open the standalone SO-101 desktop viewer without RUA
+viewer:
+    cd ../rua && PYTHONPATH=examples/mujoco_sim MUJOCO_GL=glfw uv run --locked python ../duong_chinh/simulator/run.py
+
+# Follow the server's physics steps in a read-only desktop viewer
+sim angle="0":
+    cd ../rua && PYTHONPATH=examples/mujoco_sim MUJOCO_GL=glfw uv run --locked python ../duong_chinh/simulator/connected.py "{{work}}" --top-angle="{{angle}}"
+
+# Run the same connected physics without a desktop
+sim-headless angle="0":
+    cd ../rua && PYTHONPATH=examples/mujoco_sim MUJOCO_GL=egl uv run --locked python ../duong_chinh/simulator/connected.py "{{work}}" --top-angle="{{angle}}" --headless
+
+# Exercise the local SO-101 simulator and check measured feedback
+test-motion:
+    cd ../rua && uv run --locked python ../duong_chinh/examples/test_motion.py
+
+# Watch a passive cube turn with the core fixed
+cube:
+    cd ../rua && MUJOCO_GL=glfw uv run --locked python ../duong_chinh/simulator/cube.py cube
+
+# Watch the free cube turn in the STL holder
+fixture:
+    cd ../rua && MUJOCO_GL=glfw uv run --locked python ../duong_chinh/simulator/cube.py fixture
+
+# Check both directions and both mounting conditions without a window
+check-cube:
+    cd ../rua && uv run --locked python ../duong_chinh/simulator/cube.py check
+
+# Verify fixture placement, cube settling and initial arm clearance
+check-workbench:
+    cd ../rua && PYTHONPATH=examples/mujoco_sim uv run --locked python ../duong_chinh/simulator/check_workbench.py
+
+# Check vertical grasp and both quarter-turn paths without commanding motion
+check-reach:
+    cd ../rua && PYTHONPATH=examples/mujoco_sim uv run --locked python ../duong_chinh/simulator/reach.py
+
+# Compare fixture positions along the X axis at zero yaw
+sweep-reach:
+    cd ../rua && PYTHONPATH=examples/mujoco_sim uv run --locked python ../duong_chinh/simulator/reach.py --sweep
+
+# Attempt a simulated top-layer quarter-turn through the RUA SDK
+turn-baseline:
+    cd ../rua && PYTHONPATH=examples/mujoco_sim uv run --locked python ../duong_chinh/simulator/turn.py "{{work}}"
+
+# Inspect live RUA and cube feedback
+observe: (_controller "observe")
+
+# Unfold to the side and hover above the cube
+approach: (_controller "approach")
+
+# Lower the open fingers around the top layer
+align: (_controller "align")
+
+# Acquire and verify a top-layer grasp
+grasp-top: (_controller "grasp-top")
+
+# Open, withdraw and fold the arm
+release: (_controller "release")
+
+# Run one grasp, verification and release cycle without turning
+check-grasp: (_controller "check-grasp")
+
+_controller action:
+    cd ../rua && PYTHONPATH=../duong_chinh:../duong_chinh/simulator:examples/mujoco_sim uv run --locked python -m controller {{action}} "{{work}}"
+
+# Turn to an absolute angle relative to the lower layers
+turn target="90":
+    cd ../rua && PYTHONPATH=../duong_chinh:../duong_chinh/simulator:examples/mujoco_sim uv run --locked python -m controller turn "{{work}}" --target="{{target}}"
+
+# Grasp across the middle and upper rows of an aligned cube
+grasp-body: (_controller "grasp-body")
+
+# Open and withdraw from the body grasp
+release-body: (_controller "release-body")
+
+# Test a small lift, reseat, release and return
+check-body: (_controller "check-body")

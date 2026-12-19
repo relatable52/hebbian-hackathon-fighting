@@ -1,0 +1,14 @@
+{
+  "facelets": "DDRFUUBBBRLUDRFDLDDDULFRUULFBBBDFLURLRRRLDULLFFFUBBFRB",
+  "scramble": "R U R' U' F2 D L' B2 U2 R' F",
+  "realistic": true,
+  "seed": 42,
+  "color_names": [
+    "white",
+    "yellow",
+    "red",
+    "orange",
+    "blue",
+    "green"
+  ]
+}

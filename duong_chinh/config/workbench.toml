@@ -1,0 +1,4 @@
+# Fixture centre relative to the robot base, in metres, and yaw about +Z.
+x = 0.22
+y = 0.0
+yaw_degrees = 0.0
