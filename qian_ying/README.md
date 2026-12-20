@@ -167,3 +167,123 @@ with ContinuousMicrophone(device=0, rate=48_000) as mic:
 Keep consuming the queue to avoid overflowing it during longer model or robot
 calls. A dedicated consumer thread or task can aggregate several blocks before
 handing a window to the reasoning model.
+
+## Calibrate background and motor noise
+
+Use the same input device, physical microphone placement, sample rate and gain
+throughout calibration and task trials. Capture 15–30 seconds while the arm is
+stationary, preferably powered and holding as it will during the experiment:
+
+```sh
+.venv/bin/python audio_sync.py record --device 0 --seconds 20 --out runs/cal-idle
+```
+
+Capture several representative **free-space movements with no task contact**.
+Start the recorder first, then send the usual arm and gripper motions through
+RUA. Include the range of poses, directions and speeds expected in the trial.
+
+```sh
+.venv/bin/python audio_sync.py record --device 0 --out runs/cal-motor-1
+```
+
+Stop after the movement sequence and repeat with new output paths. Use
+`--no-auth --api-url http://127.0.0.1:8792` with the RUA/MuJoCo simulator, including
+Amit's simulated SO-101 when its local API is running. A simulated calibration
+requires controlled sound playback, since MuJoCo supplies mechanical feedback.
+Create separate calibration profiles for simulation and the physical fixture.
+
+Fit the profile from the explicitly labeled idle and motor-only recordings:
+
+```sh
+.venv/bin/python audio_sync.py calibrate \
+  --idle runs/cal-idle \
+  --motion runs/cal-motor-1 runs/cal-motor-2 \
+  --out runs/noise-profile.npz
+```
+
+The calibration command accepts multiple idle and movement runs. It estimates
+the idle power spectrum and associates the free-space motor spectra with each
+window's measured joint positions, velocities and gripper direction. The
+movement training data comes only from windows with recent RUA feedback and
+observed movement. The profile stores the audio device and sample rate so it
+can be checked against later captures. Recalibrate after changing the microphone,
+its placement, the audio gain, or the robot/noise environment.
+
+### Use the profile during a trial
+
+```sh
+.venv/bin/python audio_sync.py record --device 0 \
+  --noise-profile runs/noise-profile.npz --out runs/task-trial
+```
+
+For an existing recording, apply the same processor offline:
+
+```sh
+.venv/bin/python audio_sync.py analyze runs/task-trial \
+  --noise-profile runs/noise-profile.npz --out runs/task-trial-offline
+```
+
+The live and offline paths use a 40 ms FFT with a 20 ms hop and overlap-add
+reconstruction. Each window selects the idle profile or a median of nearby
+calibration motion templates. The soft spectral subtraction leaves a residual
+noise floor to preserve overlapping sounds. Unknown or stale motion feedback
+passes through the original PCM. For an audio-only recording with a profile,
+the processor uses the idle profile.
+
+Additional output files:
+
+| File | Contents |
+| --- | --- |
+| `audio_filtered.wav` | Enhanced PCM aligned to the original sample indexes and total length |
+| `audio_features.jsonl` | Timestamp, frame range, RMS, spectral centroid, high-frequency energy, expected noise and excess energy |
+| `noise_summary.json` | Output frame count, idle/movement matches and unmatched windows |
+
+The `event_candidate` field reports elevated energy over the calibrated noise
+range (6 dB as the initial threshold). It is a screening feature for sound
+reasoning. With unmatched motion it is null, and the raw audio is preserved.
+Keep `audio.wav` and the telemetry logs for independent evaluation. Validate
+the profile on separate no-contact and task recordings to measure spurious
+events, missed events and coverage before relying on it for decisions.
+
+### Reasoning interface
+
+The importable `NoiseProcessor` yields a `ProcessedWindow` containing
+`raw_pcm16`, `filtered_pcm16`, and `features`. `RobotTelemetry` can receive a
+`MotionHistory` to supply the processor with timestamp-aligned robot feedback
+without exposing the joint measurements to the reasoning model. The recorder
+already connects these components with `--noise-profile`.
+
+```python
+from noise_calibration import MotionHistory, NoiseProcessor, NoiseProfile
+
+profile = NoiseProfile.load("runs/noise-profile.npz")
+history = MotionHistory(profile.arm, live=True)
+processor = NoiseProcessor(profile, history.at)
+# Pass history to the RobotTelemetry thread and feed each ContinuousMicrophone
+# block into processor.feed(block.pcm16, first_sample_ns=block.adc_start_ns).
+# Aggregate the resulting raw and filtered PCM plus features to form model windows.
+```
+
+The processor adds one 20 ms audio hop of lookahead. Calibration lookups use
+RUA's timestamped local receipt times with a 250 ms freshness limit. For remote
+physical experiments, measure the cloud telemetry lag and clock offset during
+calibration before interpreting individual transient timings.
+
+### Simulation validation results
+
+In a controlled MuJoCo test on 20 December 2026, a noise profile was learned
+from recorded idle and motor-only playback with 904 movement templates. Two
+subsequent trials replayed the same reference task recording over synthetic
+background tones, using the stationary-idle and movement profiles respectively.
+
+| Condition | Recorded duration | Known noise band reduction | Change in 5–12 kHz power during task audio |
+| --- | ---: | ---: | ---: |
+| Stationary simulated arm | 14.04 s | 6.93 dB | −0.06 dB |
+| Moving simulated arm | 24.04 s | 6.78 dB | −0.09 dB |
+
+Both recordings had zero dropped audio blocks and equal raw and filtered WAV
+frame counts. RUA supplied the actual MuJoCo joint measurements. The noise tones
+were controlled playback, with prerecorded task audio added for the comparison.
+For hardware validation, record fresh background and free-space motion samples
+with the physical microphone, then measure the same attenuation and task-band
+metrics on held-out trials.

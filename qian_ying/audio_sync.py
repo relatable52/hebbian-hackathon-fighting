@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 from dataclasses import dataclass
 import http.client
 import json
@@ -200,7 +201,7 @@ def sse_messages(response):
 class RobotTelemetry(threading.Thread):
     """Record server state and job changes while microphone capture continues."""
 
-    def __init__(self, reader, robot, clock, path):
+    def __init__(self, reader, robot, clock, path, *, motion_history=None):
         super().__init__(daemon=True)
         self.reader, self.robot, self.clock, self.path = reader, robot, clock, path
         self.stopping = threading.Event()
@@ -210,6 +211,7 @@ class RobotTelemetry(threading.Thread):
         self.disconnects = 0
         self.last_error = None
         self.failure = None
+        self.motion_history = motion_history
 
     def run(self):
         cursor = None
@@ -267,6 +269,8 @@ class RobotTelemetry(threading.Thread):
             **self.clock.stamp(received), "event": event, "cursor": cursor,
             "robot_id": self.robot, "payload": payload,
         })
+        if self.motion_history is not None:
+            self.motion_history.observe(received, event, payload)
         self.events_written += 1
 
     def close(self):
@@ -286,6 +290,16 @@ def record(args):
 
     import sounddevice as sd
 
+    profile = motion_history = noise_output = None
+    if args.noise_profile:
+        from noise_calibration import IDLE, MotionHistory, NoiseOutput, NoiseProfile
+
+        profile = NoiseProfile.load(args.noise_profile)
+        input_name = sd.query_devices(args.device, "input")["name"]
+        profile.check_input(args.rate, input_name, os.environ.get("PULSE_SOURCE"))
+        if reader is not None:
+            motion_history = MotionHistory(profile.arm, live=True)
+
     out = args.out or ROOT / "runs" / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=False)
     clock = Clock.now()
@@ -298,9 +312,13 @@ def record(args):
 
     try:
         mic = ContinuousMicrophone(device=args.device, rate=args.rate, block_ms=args.block_ms)
-        with wave.open(str(out / "audio.wav"), "wb") as wav, \
-                (out / "audio_blocks.jsonl").open("w", encoding="utf-8", buffering=1) as log:
+        with ExitStack() as stack:
+            wav = stack.enter_context(wave.open(str(out / "audio.wav"), "wb"))
+            log = stack.enter_context((out / "audio_blocks.jsonl").open("w", encoding="utf-8", buffering=1))
             wav.setparams((1, 2, mic.rate, 0, "NONE", "not compressed"))
+            if profile is not None:
+                lookup = motion_history.at if motion_history else lambda _: IDLE
+                noise_output = stack.enter_context(NoiseOutput(out, profile, lookup))
 
             def save(block):
                 nonlocal frames, blocks, audio_errors, first_adc_ns, sample_energy, peak_pcm
@@ -314,6 +332,8 @@ def record(args):
                                   "sample_clock_start_monotonic_ns": first_adc_ns + round(frames / mic.rate * 1e9),
                                   "timestamp_source": block.timestamp_source, "status": block.status})
                 wav.writeframesraw(block.pcm16)
+                if noise_output is not None:
+                    noise_output.feed(block.pcm16, first_adc_ns)
                 samples = [value for value, in struct.iter_unpack("<h", block.pcm16)]
                 sample_energy += sum(value * value for value in samples)
                 peak_pcm = max(peak_pcm, max(abs(value) for value in samples))
@@ -324,7 +344,8 @@ def record(args):
             try:
                 with mic:
                     if reader is not None:
-                        telemetry = RobotTelemetry(reader, robot, clock, out / "robot_events.jsonl")
+                        telemetry = RobotTelemetry(reader, robot, clock, out / "robot_events.jsonl",
+                                                   motion_history=motion_history)
                         telemetry.start()
                     print(f"Recording {mic.device} at {mic.rate} Hz. Ctrl+C to stop.", flush=True)
                     started = time.monotonic()
@@ -362,6 +383,8 @@ def record(args):
                 status = "partial"
         if not frames or audio_errors or (mic and mic.dropped_blocks):
             status = "partial"
+        if noise_output is not None and noise_output.processor.output_frames != frames:
+            status = "partial"
         rms_dbfs = None
         if frames:
             mean_power = sample_energy / (frames * 32768**2)
@@ -383,6 +406,10 @@ def record(args):
             "robot_stream_last_error": telemetry.last_error if telemetry else None,
             "robot_stream_failure": telemetry.failure if telemetry else None,
         }
+        if noise_output is not None:
+            metadata["noise_profile"] = str(args.noise_profile)
+            metadata["filtered_audio_frames"] = noise_output.processor.output_frames
+            metadata["noise_windows_by_profile"] = dict(noise_output.counts)
         (out / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
         print(f"Saved {frames / args.rate:.2f} s of audio to {out} ({status}).", flush=True)
         if rms_dbfs is not None:
@@ -407,6 +434,16 @@ def main():
     capture.add_argument("--seconds", type=float, help="Stop after a fixed duration")
     capture.add_argument("--out", type=Path, help="Create a new recording directory")
     capture.add_argument("--audio-only", action="store_true", help="Test microphone without connecting to RUA")
+    capture.add_argument("--noise-profile", type=Path, help="Enable calibrated streaming audio enhancement")
+    calibrate = sub.add_parser("calibrate", help="Learn noise profiles from idle and no-contact movement recordings")
+    calibrate.add_argument("--idle", type=Path, nargs="+", required=True)
+    calibrate.add_argument("--motion", type=Path, nargs="+", required=True)
+    calibrate.add_argument("--arm", help="Arm role when the robot has more than one arm")
+    calibrate.add_argument("--out", type=Path, required=True)
+    analyze = sub.add_parser("analyze", help="Apply a noise profile to an existing synchronized recording")
+    analyze.add_argument("recording", type=Path)
+    analyze.add_argument("--noise-profile", type=Path, required=True)
+    analyze.add_argument("--out", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "devices":
@@ -416,6 +453,18 @@ def main():
             reader = RuaReader(args.api_url, None if args.no_auth else auth_token(args.api_url))
             for robot in reader.robots():
                 print(robot["id"], robot.get("alias") or "", robot.get("location_name") or "", robot["readiness"])
+        elif args.command == "calibrate":
+            from noise_calibration import calibration_profile
+
+            profile = calibration_profile(args.idle, args.motion, arm=args.arm)
+            profile.save(args.out)
+            print(f"Saved {len(profile.motion_vectors)} motor-noise templates to {args.out}")
+        elif args.command == "analyze":
+            from noise_calibration import NoiseProfile, analyze_recording
+
+            out = args.out or args.recording / "calibrated"
+            analyze_recording(args.recording, NoiseProfile.load(args.noise_profile), out)
+            print(f"Saved filtered audio and acoustic features to {out}")
         else:
             record(args)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
