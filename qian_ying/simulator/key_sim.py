@@ -1,0 +1,196 @@
+"""Preview the free practice key or connect its scene to a RUA SO-101 server."""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+from pathlib import Path
+import sys
+import time
+
+
+HERE = Path(__file__).resolve().parent
+RUA = HERE.parents[2] / "rua"
+FIXTURE = RUA / "examples/mujoco_sim"
+ENVIRONMENT = HERE / "key_platform.xml"
+TIMESTEP = 0.001
+
+# Use the same pinned robot, plant transport and camera helper as RUA's fixture.
+sys.path.insert(0, str(FIXTURE))
+
+from arm_config import load_server_arms
+from camera_server import CAMERA_SOCKET_NAME, CameraServer
+from mujoco_runtime import mujoco
+from PIL import Image
+from scene import (build_scene, camera_snapshot, command_delay_seconds,
+                   overview_camera, scene_name)
+from settings import MujocoSettings
+from sim_plant import PlantArm, serve_plants
+from so101_model import So101MujocoModelPin, prepare_so101_mujoco_model
+
+import numpy as np
+
+
+def standalone_scene():
+    """Attach the same soft-gripper SO-101 for a local, unconnected preview."""
+    scene = mujoco.MjSpec.from_file(str(ENVIRONMENT))
+    model_path = prepare_so101_mujoco_model(So101MujocoModelPin.load())
+    arm = mujoco.MjSpec.from_file(str(model_path))
+    scene.option = arm.option
+    scene.worldbody.add_frame().attach_body(arm.worldbody.first_body(), "arm_", "")
+    model = scene.compile()
+    model.opt.timestep = TIMESTEP
+    model.opt.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
+    data = mujoco.MjData(model)
+    # An elevated free-space pose keeps the initial view clear of the platform.
+    for name, angle in {"shoulder_pan": -0.65, "shoulder_lift": -0.65,
+                        "elbow_flex": 0.48, "wrist_flex": 0.68,
+                        "wrist_roll": 0.0, "gripper": 0.8}.items():
+        data.joint(scene_name("arm", name)).qpos[0] = angle
+        data.actuator(scene_name("arm", name)).ctrl[0] = angle
+    mujoco.mj_forward(model, data)
+    return model, data
+
+
+def key_state(model, data):
+    """Simulation ground truth for placement/contact checks on the evaluator side."""
+    body = data.body("practice_key")
+    contacts = set()
+    for contact in data.contact[:data.ncon]:
+        names = (model.geom(contact.geom1).name, model.geom(contact.geom2).name)
+        if any(name.startswith("key_collision_") for name in names):
+            contacts.update(name for name in names if not name.startswith("key_collision_"))
+    velocity = data.joint("key_free").qvel
+    return {
+        "sampled_monotonic_ns": time.monotonic_ns(),
+        "sim_time_s": float(data.time),
+        "position_m": body.xpos.tolist(),
+        "quaternion_wxyz": body.xquat.tolist(),
+        "linear_velocity_m_s": velocity[:3].tolist(),
+        "angular_velocity_rad_s": velocity[3:].tolist(),
+        "head_grasp_site_m": data.site("key_head_grasp").xpos.tolist(),
+        "tip_site_m": data.site("key_tip").xpos.tolist(),
+        "contact_geoms": sorted(contacts),
+        "mass_kg": float(model.body_mass[model.body("practice_key").id]),
+    }
+
+
+def settle_check(model, data):
+    """Confirm the passive key settles on its platform with the arm nearby."""
+    initial = data.body("practice_key").xpos.copy()
+    for _ in range(round(2 / model.opt.timestep)):
+        mujoco.mj_step(model, data)
+    mujoco.mj_forward(model, data)
+    state = key_state(model, data)
+    position = np.array(state["position_m"])
+    if (abs(position[2] - 0.037) > 0.0008
+            or np.linalg.norm(position[:2] - initial[:2]) > 0.002
+            or np.linalg.norm(state["linear_velocity_m_s"]) > 0.002
+            or np.linalg.norm(state["angular_velocity_rad_s"]) > 0.05
+            or "platform_top" not in state["contact_geoms"]
+            or any(name.startswith("arm_") for name in state["contact_geoms"])
+            or any(warning.number for warning in data.warning)):
+        raise RuntimeError(f"Key placement failed to settle cleanly: {state}")
+    state["settled"] = True
+    return state
+
+
+def render_previews(model, data, directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    camera = mujoco.MjvCamera()
+    camera.lookat[:] = [0.15, 0, 0.10]
+    camera.distance = 0.58
+    camera.azimuth, camera.elevation = 135, -30
+    # Enable a high-resolution offscreen view for inspecting the key geometry.
+    model.vis.global_.offwidth = max(model.vis.global_.offwidth, 1024)
+    model.vis.global_.offheight = max(model.vis.global_.offheight, 768)
+    with mujoco.Renderer(model, 768, 1024) as renderer:
+        for name, view in (("workbench", camera), ("key_overhead", "key_overhead"),
+                           ("key_closeup", "key_closeup")):
+            renderer.update_scene(data, camera=view)
+            Image.fromarray(renderer.render()).save(directory / f"{name}.png")
+
+
+def run_connected(directory):
+    configs = load_server_arms(directory)
+    settings = MujocoSettings(environment=ENVIRONMENT, timestep_seconds=TIMESTEP)
+    model, data = build_scene(configs, settings)
+    renderer = None
+    views = {"overview": overview_camera(configs), "key_overhead": "key_overhead",
+             "key_closeup": "key_closeup"}
+    for arm in configs:
+        views["wrist" if len(configs) == 1 else f"{arm}_wrist"] = scene_name(arm, "wrist")
+
+    def render(camera):
+        nonlocal renderer
+        if renderer is None:
+            renderer = mujoco.Renderer(model, 480, 640)
+        renderer.update_scene(camera_snapshot(model, data), camera=views[camera])
+        buffer = io.BytesIO()
+        Image.fromarray(renderer.render()).save(buffer, format="JPEG", quality=90)
+        return buffer.getvalue()
+
+    cameras = CameraServer(directory / CAMERA_SOCKET_NAME, sorted(views), render)
+    arms = {}
+    for name, config in configs.items():
+        if config.sim_plant is None:
+            raise ValueError(f"{name} has no simulator plant configuration")
+        joints = [scene_name(name, joint) for joint in config.server.joint_names]
+        gripper = (scene_name(name, settings.gripper_joint)
+                   if config.simulation_model.gripper_force_fraction is not None else None)
+        arms[name] = PlantArm(
+            joint_names=joints, controller_joint_names=config.driven_joints,
+            actuator_names=joints, gripper_joint=gripper, gripper_actuator=gripper,
+            effort_per_newton_metre=config.simulation_model.effort_per_newton_metre(settings.rated_actuator_force),
+            reported_load_percent_per_radian_of_lead=config.reported_load_percent_per_radian_of_lead,
+            command_delay_seconds=command_delay_seconds(model, name),
+            step_timeout_seconds=config.sim_plant.reply_timeout_seconds,
+        )
+    state_path = directory / "key-state.json"
+    next_state = 0.0
+
+    def after_step():
+        nonlocal next_state
+        if data.time >= next_state:
+            temporary = state_path.with_suffix(".tmp")
+            temporary.write_text(json.dumps(key_state(model, camera_snapshot(model, data))) + "\n")
+            temporary.replace(state_path)
+            next_state = data.time + 0.05
+        cameras.serve_pending()
+
+    print(f"Practice-key simulator connected to {directory}; ground truth: {state_path}", flush=True)
+    try:
+        serve_plants(model, data, arms, directory, after_step=after_step)
+    finally:
+        cameras.close()
+        if renderer is not None:
+            renderer.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--socket-directory", type=Path, help="Run as a plant for a local RUA simulator server")
+    mode.add_argument("--viewer", action="store_true", help="Open a standalone interactive MuJoCo scene")
+    mode.add_argument("--check", action="store_true", help="Run a headless placement and stability check")
+    parser.add_argument("--render", type=Path, help="Save the checked scene's preview images to this directory")
+    args = parser.parse_args()
+    if args.render and not args.check:
+        parser.error("--render is available with --check")
+    if args.socket_directory:
+        run_connected(args.socket_directory)
+        return
+    model, data = standalone_scene()
+    if args.viewer:
+        import mujoco.viewer
+        mujoco.viewer.launch(model, data, show_left_ui=False)
+    else:
+        result = settle_check(model, data)
+        if args.render:
+            render_previews(model, data, args.render)
+            (args.render / "placement.json").write_text(json.dumps(result, indent=2) + "\n")
+        print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()

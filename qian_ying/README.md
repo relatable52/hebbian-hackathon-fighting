@@ -1,5 +1,9 @@
 # Continuous audio and SO-101 motion capture
 
+The [practice-key simulator](simulator/README.md) adds an approximate 90 × 37 ×
+4 mm free key and raised platform to the team's SO-101 MuJoCo scene for future
+grasp trials.
+
 Run the recorder on the computer connected to your microphone. While the team
 controls the assigned SO-101 through RUA Cloud, the recorder keeps one
 microphone stream open and subscribes to the robot's read-only state and job

@@ -1,0 +1,19 @@
+<mujocoinclude>
+  <geom name="key_visual" type="mesh" mesh="practice_key_visual" material="key_silver" contype="0" conaffinity="0" mass="0" />
+  <geom name="key_collision_00" type="mesh" mesh="key_collision_00" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+  <geom name="key_collision_01" type="mesh" mesh="key_collision_01" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+  <geom name="key_collision_02" type="mesh" mesh="key_collision_02" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+  <geom name="key_collision_03" type="mesh" mesh="key_collision_03" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+  <geom name="key_collision_04" type="mesh" mesh="key_collision_04" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+  <geom name="key_collision_05" type="mesh" mesh="key_collision_05" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+  <geom name="key_collision_06" type="mesh" mesh="key_collision_06" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+  <geom name="key_collision_07" type="mesh" mesh="key_collision_07" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+  <geom name="key_collision_08" type="mesh" mesh="key_collision_08" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+  <geom name="key_collision_09" type="mesh" mesh="key_collision_09" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+  <geom name="key_collision_10" type="mesh" mesh="key_collision_10" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+  <geom name="key_collision_11" type="mesh" mesh="key_collision_11" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+  <geom name="key_collision_12" type="mesh" mesh="key_collision_12" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+  <geom name="key_collision_13" type="mesh" mesh="key_collision_13" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+  <geom name="key_collision_14" type="mesh" mesh="key_collision_14" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+  <geom name="key_collision_15" type="mesh" mesh="key_collision_15" group="3" rgba="0 0 0 0" density="1200" friction="0.55 0.005 0.0001" condim="3" solref="0.006 1" />
+</mujocoinclude>

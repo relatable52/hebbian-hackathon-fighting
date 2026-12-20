@@ -1,0 +1,14 @@
+{
+  "controller": "main",
+  "revision": 1,
+  "provisioning": {
+    "deployment": {"mode": "simulator"},
+    "arms": {
+      "arm": {
+        "source": "profile",
+        "profile": "examples/mujoco_sim/profiles/single.toml",
+        "profile_arm": "arm"
+      }
+    }
+  }
+}

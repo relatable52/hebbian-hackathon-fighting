@@ -1,0 +1,55 @@
+<mujoco model="SO-101 practice key workbench">
+  <statistic center="0.16 0 0.12" extent="0.46"/>
+  <visual>
+    <global azimuth="135" elevation="-24"/>
+    <headlight ambient="0.36 0.36 0.36" diffuse="0.65 0.65 0.65" specular="0.35 0.35 0.35"/>
+    <quality shadowsize="2048"/>
+  </visual>
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.35 0.46 0.59" rgb2="0.08 0.10 0.14" width="256" height="1536"/>
+    <texture type="2d" name="floor" builtin="checker" rgb1="0.16 0.24 0.31" rgb2="0.12 0.19 0.25" width="256" height="256"/>
+    <material name="floor" texture="floor" texuniform="true" texrepeat="3 3" reflectance="0.1"/>
+    <material name="platform_finish" rgba="0.20 0.28 0.34 1" specular="0.2" shininess="0.3"/>
+    <material name="key_silver" rgba="0.49 0.53 0.57 1" specular="0.55" shininess="0.65"/>
+    <include file="assets/key_meshes.xml"/>
+  </asset>
+  <worldbody>
+    <light pos="0.3 -0.35 1.1" dir="-0.1 0.25 -1" type="directional" diffuse="0.75 0.75 0.75"/>
+    <geom name="floor" type="plane" size="0 0 0.05" material="floor"/>
+
+    <!-- Platform: 110 x 84 mm, top at Z=35 mm. Near edge at X=190 mm. -->
+    <body name="key_platform" pos="0.245 0 0.0175">
+      <geom name="platform_top" type="box" size="0.055 0.042 0.0175" material="platform_finish"
+            friction="0.55 0.005 0.0001" condim="3"/>
+      <site name="platform_edge" pos="-0.055 0 0.0175" size="0.002" rgba="0 0 0 0"/>
+    </body>
+
+    <!-- 90 x 37 x 4 mm practice key, with its bow overhanging the near edge
+         by approximately 10 mm. Its centre of mass remains on the platform. -->
+    <body name="practice_key" pos="0.225 0 0.0376">
+      <freejoint name="key_free"/>
+      <include file="assets/key_geoms.xml"/>
+      <!-- Subtle moulded details are visual only. Collision is supplied by the meshes. -->
+      <geom name="bow_detail" type="capsule" fromto="-0.0285 -0.015 0.0021 -0.0285 0.015 0.0021"
+            size="0.00032" rgba="0.48 0.5 0.52 1" mass="0" contype="0" conaffinity="0"/>
+      <geom name="blade_detail" type="capsule" fromto="-0.012 -0.0036 0.0021 0.038 -0.0036 0.0021"
+            size="0.00042" rgba="0.47 0.49 0.51 1" mass="0" contype="0" conaffinity="0"/>
+      <!-- The three recessed triangular details on the pictured key. -->
+      <geom type="capsule" fromto="-0.002 0.005 0.00208 0.0025 0.0105 0.00208" size="0.00022" rgba="0.32 0.36 0.40 1" mass="0" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0.0025 0.0105 0.00208 0.0075 0.005 0.00208" size="0.00022" rgba="0.32 0.36 0.40 1" mass="0" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0.0075 0.005 0.00208 -0.002 0.005 0.00208" size="0.00022" rgba="0.32 0.36 0.40 1" mass="0" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0.0145 0.005 0.00208 0.0185 0.0095 0.00208" size="0.00022" rgba="0.32 0.36 0.40 1" mass="0" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0.0185 0.0095 0.00208 0.023 0.005 0.00208" size="0.00022" rgba="0.32 0.36 0.40 1" mass="0" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0.023 0.005 0.00208 0.0145 0.005 0.00208" size="0.00022" rgba="0.32 0.36 0.40 1" mass="0" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0.030 0.005 0.00208 0.0334 0.0085 0.00208" size="0.00022" rgba="0.32 0.36 0.40 1" mass="0" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0.0334 0.0085 0.00208 0.0367 0.005 0.00208" size="0.00022" rgba="0.32 0.36 0.40 1" mass="0" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0.0367 0.005 0.00208 0.030 0.005 0.00208" size="0.00022" rgba="0.32 0.36 0.40 1" mass="0" contype="0" conaffinity="0"/>
+      <site name="key_head_grasp" pos="-0.029 0 0.002" size="0.002" rgba="0 0 0 0"/>
+      <site name="key_tip" pos="0.045 -0.001 0" size="0.001" rgba="0 0 0 0"/>
+    </body>
+
+    <!-- Close-up for examining the placement and later grasp contact. -->
+    <camera name="key_overhead" pos="0.225 0 0.28" quat="1 0 0 0" fovy="35"/>
+    <camera name="key_closeup" pos="0.32 -0.16 0.20" mode="targetbody" target="practice_key" fovy="35"/>
+  </worldbody>
+</mujoco>
