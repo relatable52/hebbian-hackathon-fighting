@@ -1,4 +1,37 @@
-/rua/
+# Downloaded dependencies and local toolchains
+rua/
+.tools/
+.venv/
+venv/
+node_modules/
+
+# Build products and caches
+target/
+build/
+dist/
+*.egg-info/
 .ruff_cache/
 .pytest_cache/
+.mypy_cache/
 __pycache__/
+*.py[cod]
+
+# Local credentials and agent settings
+.env
+.env.*
+!.env.example
+!.env.template
+/.aws/
+/.codex/
+/.agents/
+
+# Generated output and operating-system metadata
+*.log
+*.mp4
+*.wav
+*.zip
+.DS_Store
+Thumbs.db
+*:Zone.Identifier
+/amit_kumar/Hebbian_Hackathon/SO-101-base-frame.png
+/amit_kumar/Hebbian_Hackathon/trajectory.csv

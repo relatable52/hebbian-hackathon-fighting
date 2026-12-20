@@ -1,1 +1,10 @@
 # hebbian-hackathon-fighting
+
+## Contributions
+
+- [Amit Kumar](amit_kumar/Hebbian_Hackathon/README.md) — SO-101 simulation, joint targets and Cartesian pose control.
+- [Duong Chinh](duong_chinh/README.md) — SO-101 cube manipulation simulator and controller, with a [cube vision and solver pipeline](duong_chinh/vision/README.md).
+- [Harshdeep](harshdeep/README.md) — acoustic robotics controller and browser-based replay viewer.
+- [Qian Ying](qian_ying/README.md)
+
+See each contribution's README for its setup and entry points.

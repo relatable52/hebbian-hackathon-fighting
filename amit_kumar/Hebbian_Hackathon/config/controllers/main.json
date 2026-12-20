@@ -1,0 +1,10 @@
+{
+  "controller": "main",
+  "revision": 1,
+  "provisioning": {
+    "deployment": {"mode": "simulator"},
+    "arms": {
+      "arm": {"source": "profile", "profile": "single.toml", "profile_arm": "arm"}
+    }
+  }
+}
