@@ -22,8 +22,8 @@ sys.path.insert(0, str(HERE.parent / 'amit_kumar/Hebbian_Hackathon'))
 from key_pick_hw import (Pickup, ARM, CAMERA, REST, APPROACH, RISE, SIDE, PINCH, stable,
                          fresh_frame, stamp, open_jaw, contact, retained, xyz, require, hw, vision, registered)
 from audio_sync import auth_token
-from simulator.model_pickup import configured_client
-from acoustic_robotics.astra import MODEL, image_input
+from simulator.model_pickup import MODEL, configured_client
+from acoustic_robotics.astra import image_input
 
 SCHEMA = {'type': 'object', 'additionalProperties': False, 'properties': {
     'action': {'type': 'string', 'enum': ['align', 'adapt', 'move_batch', 'trim', 'close', 'verify', 'abort', 'reassess']},

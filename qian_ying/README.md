@@ -365,3 +365,64 @@ python astra_free_space.py --output runs/free-space-trial --execute
 The execution command leaves the arm holding the key after verification.
 The run directories store images, decision records and measured outcomes.
 Keep the physical calibration references local to their assigned robot.
+
+### Live-run requirement: fast reaction
+
+Use GPT-Realtime-2.1 for visual and acoustic reasoning with low reasoning effort.
+The Qian Ying controller uses a persistent Realtime WebSocket, with independently
+validated target proposals for each new observation. The `QY_REASONING_MODEL`
+environment variable selects `gpt-6.3-astra` for a prior experimental baseline.
+Send one current wrist observation per batch of up to ten movements. Evaluate
+encoder freshness, gripper retention, wrist tracking and acoustic transients
+locally between movements so an event can interrupt the batch immediately.
+Request another model decision for a changed scene, unexpected feedback,
+an acoustic event, grasp closure, or final verification. Keep the observation
+compact, express encoder openings as percentages of range, and include the
+latest verified retention baseline. Report model inference time separately
+from camera delay, movement time and controller settling. Increase physical
+movement speed through verified tracking trials and use the highest validated
+speed for the current part of the workspace.
+
+The downward-grasp trial after the verified free-space lift used two Astra
+wrist observations and three previewed orientation changes. The arm reached
+76.34° downward and held the key for two seconds with the gripper opening
+unchanged at 4.86% of its calibrated range. The end pose and held-key feedback
+are saved locally in the run directory. The model receives normalized opening
+percentages explicitly so it can compare them with the verified free-space hold.
+
+### Physical pickup and lock approach rules
+
+1. Re-localize the key, platform and lock from the current physical wrist camera at the start of each run. Reuse the robot's fixed geometric calibration and verified grasp experience across runs.
+2. For pickup, slide the key to an available platform edge when required. Keep the lower finger under the exposed long side, align the jaws perpendicular to the key, and pinch the solid central area to maximize contact.
+3. Verify nonempty closure and retention after the first lift. Perform a free-space retention check before transport. Maintain the verified gripper opening during travel and monitor the encoder locally. Invoke grasp-specific model reasoning during insertion or when retention feedback changes.
+4. Immediately move to a reachable elevated workspace-observation pose after a verified pickup. Select a wrist pitch and roll that improve the view. Scan the workspace with the wrist camera, using the left side as the initial search region for this fixture.
+5. The reasoning model identifies the lock and actual dark slot from fresh wrist RGB. Calibrated camera rays and measured joint poses support triangulation. Re-observe the slot when the fixture moves. The physical slot is on the side of the red housing, so insertion orientation follows the visible opening.
+6. Use GPT-Realtime-2.1 for the target and orientation decision with low reasoning effort. Solve joint kinematics and motion interpolation locally, then validate the solution with RUA. Use one wrist image per movement batch of up to ten steps and interrupt the batch on unexpected encoder, camera or acoustic events.
+7. Approach the slot with the key retained, align the key blade and its broad face to the opening, and verify clearance before contact. Use small insertion increments with available encoder, wrist and joint-effort feedback. Pause and reassess on contact, tracking lag or an acoustic event. Record the measured result for future trials.
+
+The physical lock discovery and pre-approach trials use `astra_lock_search.py`,
+`astra_lock_approach.py` and `astra_lock_align.py`. `astra_lock_local_ik.py`
+solves the wrist-localized pre-insertion target using the pinned arm model and
+checks the resulting joint endpoint with RUA. The scripts default to a
+read-only preview; `--execute` enables the corresponding physical trial.
+
+The physical trial localized the lock from multiple wrist viewpoints, lifted and
+retained the key, and reached an estimated 25.7 mm tip-to-slot standoff. Refined
+local triangulation found the slot axis to be nearly horizontal and the entrance
+normal rotated about 30 degrees from a reachable radial insertion direction.
+Local IK could not align the held blade within the opening at that placement.
+Contact and insertion remain unverified. The arm returned to its actual saved
+rest and the RUA control session ended, with the key still retained at 4.86%
+gripper opening. On the next run, position the lock with its opening facing
+the robot base and re-localize the fixture from the wrist.
+
+For the nearby laptop microphone, follow the setup and synchronized recording
+commands above. The microphone capture must run on that laptop, with a stable
+placement under the lock. The local noise profile is specific to its input
+position and gain. A live event transport to the remote controller still needs
+to be configured, or the controller can run on the microphone laptop.
+
+Offline Realtime API checks on the saved wrist frame returned a validated
+slot target in 1.37 seconds, and a saved PCM sample returned a structured
+acoustic observation in 1.32 seconds. These checks used the configured
+GPT-Realtime-2.1 model and did not connect to the arm.

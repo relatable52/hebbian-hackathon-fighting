@@ -27,7 +27,11 @@ else:
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "harshdeep"))
-from acoustic_robotics.astra import AstraClient, MODEL, decision_schema, image_input
+sys.path.insert(0, str(REPO / "qian_ying"))
+from acoustic_robotics.astra import AstraClient, MODEL as ASTRA_MODEL, decision_schema, image_input
+from realtime_reasoning import REALTIME_MODEL, RealtimeTargetClient
+
+MODEL = os.environ.get("QY_REASONING_MODEL", REALTIME_MODEL)
 from acoustic_robotics.contracts import Action, Decision, Phase
 from hebbian_rua.client.environment import load_environment
 
@@ -553,7 +557,12 @@ def configured_client(timeout):
         key = getpass.getpass("OpenAI API key (hidden): ")
     if not key or not key.strip():
         raise SystemExit("Set OPENAI_API_KEY in your environment or qian_ying/.env.")
-    return AstraClient(key, timeout=timeout)
+    selected = os.environ.get("QY_REASONING_MODEL", REALTIME_MODEL)
+    if selected == REALTIME_MODEL:
+        return RealtimeTargetClient(key, timeout=timeout)
+    if selected == ASTRA_MODEL:
+        return AstraClient(key, timeout=timeout)
+    raise ValueError(f"Unsupported QY_REASONING_MODEL: {selected}")
 
 
 def render_recorded_trial(directory, *, lock_layout="supplied", decisions_file="model-decisions.jsonl"):

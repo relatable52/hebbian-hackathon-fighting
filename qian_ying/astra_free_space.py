@@ -17,9 +17,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'amit_kumar/Hebbian_Hackathon'))
 from key_pick_hw import ARM, CAMERA, stable, stamp, fresh_frame, retained, xyz, hw, require
 from audio_sync import auth_token
-from simulator.model_pickup import configured_client
+from simulator.model_pickup import MODEL, configured_client
 from simulator.key_sim import RUA, mujoco as mj
-from acoustic_robotics.astra import MODEL, image_input
+from acoustic_robotics.astra import image_input
 
 SCHEMA = {'type':'object','additionalProperties':False,'properties':{
     'action':{'type':'string','enum':['move_batch','verify','reassess','abort']},
