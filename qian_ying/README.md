@@ -1,1 +1,169 @@
-For Qian Ying
+# Continuous audio and SO-101 motion capture
+
+Run the recorder on the computer connected to your microphone. While the team
+controls the assigned SO-101 through RUA Cloud, the recorder keeps one
+microphone stream open and subscribes to the robot's read-only state and job
+events. The audio can later be segmented at movement and contact events.
+
+## Setup
+
+From this directory, on Linux:
+
+```sh
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python audio_sync.py devices
+```
+
+Connect your microphone and select its input device index. On the current
+computer the analog hardware input is device 0. For a USB microphone, run
+`devices` again after plugging it in. Choose the physical input and verify
+that it responds to sound near the fixture.
+
+Test the input for five seconds:
+
+```sh
+.venv/bin/python audio_sync.py record --audio-only --device 0 --seconds 5
+```
+
+### Remote test using NVIDIA display audio
+
+The NVIDIA HDMI display output has a PipeWire monitor. On the current computer
+the monitor is available through the `pulse` input (device 13). It captures
+audio played through the display, including your existing WAV samples. Use it
+for remote playback tests while a physical microphone is unavailable:
+
+```sh
+PULSE_SOURCE=alsa_output.pci-0000_01_00.1.hdmi-stereo-extra1.monitor \
+  .venv/bin/python audio_sync.py record --audio-only --device 13 --seconds 12
+```
+
+While recording, play a reference sample in another terminal:
+
+```sh
+paplay --device=alsa_output.pci-0000_01_00.1.hdmi-stereo-extra1 sample-01.wav
+```
+
+The `PULSE_SOURCE` variable selects the monitor for that command. The live robot
+recording command below also accepts this environment variable and device 13.
+
+## Connect to your assigned robot
+
+Install the official RUA CLI using the existing sibling checkout (already
+installed on the current computer):
+
+```sh
+RUA_INSTALL_DIR="$PWD/.rua-cli" RUA_BIN_DIR="$PWD/.rua-cli/bin" \
+  sh ../../rua/scripts/install.sh
+.rua-cli/bin/rua auth login
+```
+
+Approve the sign-in in your browser. The recorder obtains a token from the
+CLI's saved sign-in. You can also supply `RUA_API_TOKEN` through your shell.
+
+List the robots assigned to your account:
+
+```sh
+.venv/bin/python audio_sync.py robots
+```
+
+Start continuous audio and robot telemetry capture with the chosen microphone
+and robot ID:
+
+```sh
+.venv/bin/python audio_sync.py record --device 0 --robot YOUR_ROBOT_ID
+```
+
+If your account has just one robot, omit `--robot` to select it automatically.
+The default API is Hebbian RUA Cloud. Use `--api-url` for a different RUA
+endpoint, or `--no-auth` with an unauthenticated simulator server.
+
+Wait for `Robot ... telemetry connected` in the terminal. Then start the trial
+from the RUA viewer or agent. Press Ctrl+C after the trial, or give the recorder
+a fixed duration with `--seconds 30`.
+
+## Test with the SO-101 simulator
+
+Start a local RUA server and MuJoCo plant using the
+[RUA simulation guide](https://github.com/Hebbian-Robotics/rua/blob/main/docs/simulation.md).
+From this directory, point the recorder at the simulator's API URL. For example,
+with the standard local port and microphone device 0:
+
+```sh
+.venv/bin/python audio_sync.py record --no-auth \
+  --api-url http://127.0.0.1:8792 --device 0 --seconds 30
+```
+
+Wait for the telemetry connection, then run a motion job in the simulator.
+For the remote playback test above, select the corresponding monitor device and
+play a reference WAV during the job.
+
+### Verified MuJoCo trial
+
+On 20 December 2026, a local SO-101 MuJoCo trial using RUA 0.2.7 and reference
+WAV playback through the NVIDIA HDMI monitor produced these results:
+
+| Measure | Result |
+| --- | --- |
+| Continuous audio duration | 24.04 s |
+| Audio blocks at 48 kHz | 1,202 (20 ms each) |
+| Dropped audio blocks | 0 |
+| RUA telemetry events | 1,512 |
+| Moving controller samples within the recording | 730 of 730 |
+| Motion job | All four steps completed |
+
+The test used prerecorded reference audio and scripted MuJoCo movements. Its
+scope was capture and timestamp alignment. Physical acoustic response and
+model-based sound reasoning require further testing.
+
+## Recording format
+
+Each recording has its own directory under `runs/` with:
+
+| File | Contents |
+| --- | --- |
+| `audio.wav` | Continuous mono 16-bit PCM at 48 kHz by default |
+| `audio_blocks.jsonl` | Audio frame indexes, ADC timestamps, callback timestamps and stream status for each block (20 ms by default) |
+| `robot_events.jsonl` | RUA arm state, controller samples, command records and job progress with local receipt timestamps and original RUA timestamp fields |
+| `metadata.json` | Common clock anchor, sample count, signal level, recording status and stream errors |
+
+Both JSONL files use the same local monotonic clock. Match a robot event's
+`local_monotonic_ns` against the start and end timestamps of an audio block,
+then use the block's `start_frame` to locate the audio in the WAV file.
+`recording_time_s` is measured from the shared clock anchor.
+
+The recorder uses the audio driver's ADC clock when the reported timing is
+consistent with callback delivery. Otherwise it estimates the block's start
+from the callback and duration, retaining the original driver timestamp in
+`reported_portaudio_start_ns`. The sample-clock timestamp tracks the contiguous
+PCM frame indexes, which is useful when a driver delivers blocks unevenly.
+
+RUA state also includes `sampled_unix_nano` and command records with
+`accepted_unix_nano` and completion timestamps. These come from RUA's server
+clock. Controller frames may also carry their own `emitted_unix_nano`
+timestamp. Cloud events can arrive late or be replayed after reconnection, so the
+local receipt time represents when the recorder learned about the event.
+For precise alignment to the remote command timestamps, synchronize the
+computer and server clocks or measure their offset and network latency.
+
+Audio status events, dropped blocks, missing robot state or stream interruptions
+mark a recording as `partial`. Use `metadata.json` to assess trial completeness.
+Recordings and the project's local environments are ignored by Git.
+
+## Integrating live audio into a reasoning loop
+
+`ContinuousMicrophone` also works as an importable blocking PCM source. Open it
+once around the full trial and consume blocks from the queue during execution.
+The producer callback continues while the application handles each block.
+
+```python
+from audio_sync import ContinuousMicrophone
+
+with ContinuousMicrophone(device=0, rate=48_000) as mic:
+    block = mic.read(timeout=1)
+    print(block.adc_start_ns, block.frames, len(block.pcm16))
+```
+
+Keep consuming the queue to avoid overflowing it during longer model or robot
+calls. A dedicated consumer thread or task can aggregate several blocks before
+handing a window to the reasoning model.
