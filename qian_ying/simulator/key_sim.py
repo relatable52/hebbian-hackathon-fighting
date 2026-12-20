@@ -30,15 +30,27 @@ def camera_snapshot(model, data):
     return snapshot
 
 
-def standalone_scene():
+def standalone_scene(*, key_pose=None):
     """Attach the same soft-gripper SO-101 for a local, unconnected preview."""
     sys.path.insert(0, str(FIXTURE))
-    from scene import scene_name
+    from scene import (scene_name, WRIST_CAMERA_NAME, WRIST_CAMERA_POSITION,
+                       WRIST_CAMERA_QUATERNION, WRIST_CAMERA_FIELD_OF_VIEW_DEGREES)
     from so101_model import So101MujocoModelPin, prepare_so101_mujoco_model
 
     scene = mujoco.MjSpec.from_file(str(ENVIRONMENT))
-    model_path = prepare_so101_mujoco_model(So101MujocoModelPin.load())
+    if key_pose is not None:
+        key = scene.body("practice_key")
+        key.pos[:] = key_pose[:3]
+        key.quat[:] = key_pose[3:]
+    pin = So101MujocoModelPin.load()
+    model_path = prepare_so101_mujoco_model(pin)
     arm = mujoco.MjSpec.from_file(str(model_path))
+    # Same nominal camera mount as the RUA-connected SO-101; the view moves
+    # with the physical wrist camera board instead of the world.
+    arm.body(pin.camera_board_frame).add_camera(
+        name=WRIST_CAMERA_NAME, pos=WRIST_CAMERA_POSITION,
+        quat=WRIST_CAMERA_QUATERNION, fovy=WRIST_CAMERA_FIELD_OF_VIEW_DEGREES,
+    )
     scene.option = arm.option
     scene.worldbody.add_frame().attach_body(arm.worldbody.first_body(), "arm_", "")
     model = scene.compile()
@@ -81,7 +93,16 @@ def key_state(model, data):
     velocity = data.joint("key_free").qvel
     lock = data.body("practice_padlock")
     platform_edge = data.site("platform_edge").xpos
-    bow_edge = data.site("key_bow_edge").xpos
+    # The exposed part of the bow must be measured along the platform normal
+    # even when the key is rotated in the plane.
+    geom = model.geom("key_visual")
+    mesh = model.mesh(geom.dataid[0])
+    vertices = model.mesh_vert[mesh.vertadr[0]:mesh.vertadr[0] + mesh.vertnum[0]]
+    pose = data.geom(geom.id)
+    world_vertices = vertices @ pose.xmat.reshape(3, 3).T + pose.xpos
+    local_vertices = (world_vertices - body.xpos) @ body.xmat.reshape(3, 3)
+    head_vertices = world_vertices[local_vertices[:, 0] <= -0.016]
+    bow_min_x = np.min(head_vertices[:, 0])
     return {
         "sampled_monotonic_ns": time.monotonic_ns(),
         "sim_time_s": float(data.time),
@@ -96,7 +117,7 @@ def key_state(model, data):
         "platform": {
             "pickup_edge_m": platform_edge.tolist(),
             "slide_goal_m": data.site("key_slide_goal").xpos.tolist(),
-            "bow_overhang_m": float(platform_edge[0] - bow_edge[0]),
+            "bow_overhang_m": float(platform_edge[0] - bow_min_x),
         },
         "lock": {
             "position_m": lock.xpos.tolist(),

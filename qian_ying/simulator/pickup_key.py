@@ -21,14 +21,38 @@ THIN_KEY_CLOSED_RAD = -0.12  # Within the pinned model's -0.1745 rad joint stop.
 VIDEO_FPS = 20
 
 
+def top_bottom_tool_rotation(position, pan_origin, wrist_roll_deg):
+    """Reachable radial approach orientation for the five-joint SO-101."""
+    relative = np.asarray(position) - np.asarray(pan_origin)
+    yaw = np.arctan2(relative[1], relative[0])
+    pitch, roll = np.deg2rad([SLIDE_PITCH_DEG, wrist_roll_deg])
+    heading = np.array([
+        [np.cos(yaw), -np.sin(yaw), 0.],
+        [np.sin(yaw), np.cos(yaw), 0.],
+        [0., 0., 1.],
+    ])
+    approach = np.array([
+        [np.sin(pitch), 0., np.cos(pitch)],
+        [0., -1., 0.],
+        [np.cos(pitch), 0., -np.sin(pitch)],
+    ])
+    wrist_roll = np.array([
+        [np.cos(roll), -np.sin(roll), 0.],
+        [np.sin(roll), np.cos(roll), 0.],
+        [0., 0., 1.],
+    ])
+    return heading @ approach @ wrist_roll
+
+
 class VideoRecorder:
     """Two simultaneous MuJoCo views and real simulation-time annotations."""
 
-    def __init__(self, model, directory):
+    def __init__(self, model, directory, *, fps=VIDEO_FPS):
         from PIL import ImageFont
 
         self.directory = directory
         self.width, self.height = 640, 480
+        self.fps = fps
         self.renderer = mujoco.Renderer(model, self.height, self.width)
         self.cameras = []
         for lookat, distance, azimuth, elevation in (
@@ -45,7 +69,7 @@ class VideoRecorder:
             [
                 "ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo",
                 "-pixel_format", "rgb24", "-video_size", f"{2*self.width}x{self.height}",
-                "-framerate", str(VIDEO_FPS), "-i", "-", "-c:v", "libx264",
+                "-framerate", str(fps), "-i", "-", "-c:v", "libx264",
                 "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                 "-movflags", "+faststart", str(directory / "robot_pickup.mp4"),
             ],
@@ -85,12 +109,14 @@ class VideoRecorder:
 
 class PickupTrial:
     def __init__(self, model, data, recorder=None, *, arm_prefix="arm_", stop_on_fixture_contact=False,
-                 pickup_origin_xy=None):
+                 pickup_origin_xy=None, gripper_force_fraction=GRIPPER_FORCE_FRACTION,
+                 wrist_roll_deg=SLIDE_ROLL_DEG):
         self.model, self.data = model, data
         self.recorder = recorder
         self.arm_prefix = arm_prefix
         self.stop_on_fixture_contact = stop_on_fixture_contact
         self.pickup_origin_xy = pickup_origin_xy
+        self.wrist_roll_deg = wrist_roll_deg
         self.fixed_finger = arm_prefix + "fixed_finger"
         self.moving_finger = arm_prefix + "moving_finger"
         self.fingers = {self.fixed_finger, self.moving_finger}
@@ -101,7 +127,7 @@ class PickupTrial:
         self.upper = np.array([joint.range[1] for joint in joints])
         self.actuators = np.array([model.actuator(arm_prefix + name).id for name in ARM_JOINTS])
         self.gripper = model.actuator(arm_prefix + "gripper").id
-        model.actuator_forcerange[self.gripper] *= GRIPPER_FORCE_FRACTION
+        model.actuator_forcerange[self.gripper] *= gripper_force_fraction
         self.tool_id = model.site(arm_prefix + "gripper_frame").id
         self.ik_data = mujoco.MjData(model)
         self.pan_origin = data.joint(arm_prefix + "shoulder_pan").xanchor.copy()
@@ -139,26 +165,9 @@ class PickupTrial:
         # The fixed finger faces up and the moving finger opens below it.
         # Pitch down so the open lower jaw retracts clear of the platform
         # edge; roll away from the SO-101 wrist's rotation stop.
-        relative = np.asarray(position) - self.pan_origin
-        yaw = np.arctan2(relative[1], relative[0])
-        pitch, roll = np.deg2rad([SLIDE_PITCH_DEG, SLIDE_ROLL_DEG])
-        heading = np.array([
-            [np.cos(yaw), -np.sin(yaw), 0.],
-            [np.sin(yaw), np.cos(yaw), 0.],
-            [0., 0., 1.],
-        ])
-        approach = np.array([
-            [np.sin(pitch), 0., np.cos(pitch)],
-            [0., -1., 0.],
-            [np.cos(pitch), 0., -np.sin(pitch)],
-        ])
-        wrist_roll = np.array([
-            [np.cos(roll), -np.sin(roll), 0.],
-            [np.sin(roll), np.cos(roll), 0.],
-            [0., 0., 1.],
-        ])
         target_quat = np.empty(4)
-        mujoco.mju_mat2Quat(target_quat, (heading @ approach @ wrist_roll).ravel())
+        rotation = top_bottom_tool_rotation(position, self.pan_origin, self.wrist_roll_deg)
+        mujoco.mju_mat2Quat(target_quat, rotation.ravel())
         current_quat, orientation_error = np.empty(4), np.empty(3)
         jac_pos = np.zeros((3, model.nv))
         jac_rot = np.zeros_like(jac_pos)
@@ -229,8 +238,10 @@ class PickupTrial:
                 "upper_face_contact": bool(upper_face),
                 "lower_face_contact": bool(lower_face),
             })
-        if self.recorder is not None and self.steps % round(1 / (VIDEO_FPS * self.model.opt.timestep)) == 0:
-            self.recorder.frame(self.model, self.data, self.phase)
+        if self.recorder is not None:
+            fps = getattr(self.recorder, "fps", VIDEO_FPS)
+            if self.steps % round(1 / (fps * self.model.opt.timestep)) == 0:
+                self.recorder.frame(self.model, self.data, self.phase)
 
     def wait(self, duration):
         for _ in range(round(duration / self.model.opt.timestep)):

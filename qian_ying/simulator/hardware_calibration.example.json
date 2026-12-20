@@ -1,0 +1,55 @@
+{
+  "hardware_calibrated": false,
+  "platform_bounds_xy_m": [
+    0.19,
+    0.36,
+    -0.07,
+    0.07
+  ],
+  "platform_top_m": 0.035,
+  "shoulder_pan_origin_m": [
+    0.0388353,
+    0.0,
+    0.0624
+  ],
+  "approach_xy_m": [
+    0.24,
+    -0.006
+  ],
+  "closing_xy_m": [
+    0.182,
+    -0.007
+  ],
+  "wrist_roll_deg": -40.0,
+  "camera_name": "wrist",
+  "camera_size_px": [
+    640,
+    480
+  ],
+  "camera_vertical_fov_deg": 75.0,
+  "camera_position_in_tool_m": [
+    -0.003489057,
+    0.063810461,
+    -0.094400521
+  ],
+  "camera_rotation_in_tool": [
+    [
+      -1.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.906307787,
+      0.422618262
+    ],
+    [
+      0.0,
+      0.422618262,
+      -0.906307787
+    ]
+  ],
+  "gripper_closed_rad": 0.0,
+  "gripper_open_rad": 1.5,
+  "pickup_opening": 0.5666666667
+}

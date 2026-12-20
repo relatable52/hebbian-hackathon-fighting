@@ -201,6 +201,160 @@ MuJoCo actuator targets and simulation ground truth to detect the bow reaching t
 RUA job execution and real-world sensing/calibration are separate follow-up
 experiments.
 
+## Astra-controlled movement loop
+
+`model_pickup.py` connects the SO-101 workbench to the team's GPT-6.3 Astra
+Responses API adapter in `harshdeep/acoustic_robotics/astra.py`. The default
+pickup approaches perpendicular to the wide outer edge of the handle/bow.
+The key starts with that edge facing the robot. The upper finger slides the bow
+to the edge and the lower finger closes underneath. Astra selects individual tool targets and gripper actions.
+
+The observation contract is designed for transfer to the physical SO-101:
+
+- One 640 × 480 RGB frame from the gripper-mounted wrist camera, with the RUA
+  nominal mount and 75-degree vertical field of view. Simulator site markers
+  and invisible collision geometry are hidden from the image.
+- RUA-equivalent joint positions and velocities, measured and commanded jaw
+  angle, jaw position error, and tool/camera poses derived from robot kinematics.
+- Calibrated platform dimensions in base coordinates and an approximate key
+  estimate computed from wrist RGB and the measured platform plane. Estimates
+  may be unavailable when the key is occluded.
+- Previous command acknowledgements and optional physical microphone audio.
+
+The physical RUA `ArmState` exposes joint measurements, derived tool pose and
+measured `gripper_opening` as a fraction of the calibrated jaw endpoints. The
+measured jaw angle and position error can be reconstructed from these endpoints
+and the last gripper command. A closing-position error that trends toward zero
+can indicate that the jaws have slipped off the key.
+The real deployment needs its own camera intrinsics/extrinsics, platform survey,
+encoder and jaw endpoint calibration. Simulated actuator efforts are omitted
+until their units and correspondence to actual motor feedback are established.
+
+The accepted actions are `move_cartesian`, `open_gripper`, `close_gripper`,
+`reassess`, `verify_independently` and `abort`. Astra chooses absolute tool XYZ
+in metres in `base_link`. The local executor provides calibrated wrist
+orientation, joint-limit IK and motion interpolation. While sliding, the
+near-edge pressure envelope gradually increases the minimum tool height based
+on the surveyed platform edge. The model chooses the individual targets and
+requests the separate pressure-easing move and closure. Before requesting final
+verification, it must lift to the calibrated minimum tool height and observe a
+nonempty gripper encoder gap. Task contact labels,
+exact key pose, grasp angle, forces, and clearance are recorded for evaluation
+only. They never determine command acceptance or reach the model; fixture
+collisions terminate the simulation independently. Final verification ends the
+trial after a two-second hold and evaluates opposing-face contact, whole-key
+clearance and alignment normal to the selected grasp edge offline.
+
+Configure the hackathon API key through `OPENAI_API_KEY` in the environment
+or the ignored `qian_ying/.env` file. From `qian_ying/`, verify access:
+
+```sh
+../../rua/examples/mujoco_sim/.venv/bin/python simulator/model_pickup.py --verify-api
+```
+
+Then run a wrist-only trial:
+
+```sh
+MUJOCO_GL=egl ../../rua/examples/mujoco_sim/.venv/bin/python \
+  simulator/model_pickup.py --grasp bow-long-edge --output runs/astra-wrist-pickup
+```
+
+Use a new directory for each run. The default action budget is 40, configurable
+with `--max-actions`. `model-decisions.jsonl` stores the exact model observation
+and the independent evaluator measurements, and `trajectory.jsonl` stores
+sampled simulated states. `model-summary.json` contains the final result.
+The decision loop requires a live API response for each action.
+
+The perpendicular-grasp `bow-long-edge` run on 20 December 2026 passed the
+90° ±5° target in 27 live Astra decisions. Final alignment was 86.4° to the
+handle edge, with a two-second hold, 100% opposing-face contact and 25.5 mm
+minimum whole-key clearance. A straight blade-edge fit improves the wrist-only
+planar alignment estimate. The observation records and evaluator results are
+in `runs/astra-wrist-bow-90-final/`. Earlier angle-tuning trials also showed
+that lateral adjustments during the slide can rotate the key and that a stable
+hold can still fail the alignment check.
+
+To use microphone audio, supply `--microphone --device <index>` to the script.
+MuJoCo does not synthesize contact audio; this option records the physical
+recording environment. For physical execution, use the RUA hardware runner described below.
+
+Render the recorded wrist-camera motion without additional API calls:
+
+```sh
+MUJOCO_GL=egl ../../rua/examples/mujoco_sim/.venv/bin/python \
+  simulator/model_pickup.py --render-replay runs/astra-wrist-pickup
+```
+
+The output `wrist_replay.mp4` visualizes the measured robot and key states
+from the wrist's viewpoint at simulation speed.
+
+## Teammate hardware trial (RUA SO-101)
+
+`../hardware_pickup.py` reuses the same Astra picking rules and wrist RGB
+orientation estimator. It obtains the measured tool pose, joint positions,
+velocities and jaw opening from RUA. Every movement is proposed by Astra from
+current wrist/encoder feedback and previewed by the RUA IK controller. The
+controller applies the calibrated tool orientation and near-edge pressure
+height, with small waypoints when sliding. No pre-recorded trajectory is used.
+
+**Picking objective.** Approach the wide outer edge of the handle at 90°
+(±5°), slide straight with the upper finger, maintain bow alignment, ease
+upper pressure at sufficient overhang, close the lower finger under the bow,
+and lift in small increments while monitoring the wrist and jaw encoder.
+The straight blade edge in the wrist image supplies the planar angle estimate
+while the key is on the platform. After lifting, the wrist image and encoder
+continue to provide evidence; the flat-plane estimate is disabled.
+
+### Calibrate the physical workbench
+
+1. Connect to the assigned SO-101 using RUA. See the team's [hardware setup](../../amit_kumar/Hebbian_Hackathon/README.md#cartesian-control-on-hardware).
+2. From `qian_ying/`, copy the example calibration into the ignored `runs/`
+   directory. The example values come from the simulation and a nominal RUA
+   gripper profile. Measure the platform bounds and top in `base_link`, the
+   shoulder-pan origin, and the approach/closing alignment for the real fixture.
+3. Identify the arm-mounted wrist camera. Set its actual image size, vertical
+   field of view and camera-to-tool rigid transform. The projection assumes a
+   pinhole or rectified RGB image and a camera frame with optical -Z forward.
+4. Confirm the physical gripper's calibrated closed/open angles, the opening
+   used for the slide, and the RUA gripper force limit for that hardware. A
+   0–1 RUA opening represents the measured or commanded jaw angle relative to
+   those endpoints. Change `hardware_calibrated` to `true` after calibration.
+
+```sh
+mkdir -p runs
+cp simulator/hardware_calibration.example.json runs/hardware-calibration.json
+```
+
+Create an ignored `qian_ying/.env` with `OPENAI_API_KEY`, `RUA_API_URL`,
+`RUA_ROBOT`, and either `RUA_USE_CLI_AUTH=1` (after `rua auth login`) or a
+valid `RUA_API_TOKEN`. Use the team RUA-compatible Python environment.
+
+Read-only first model proposal (no motor commands):
+
+```sh
+../../rua/examples/mujoco_sim/.venv/bin/python hardware_pickup.py \
+  --calibration runs/hardware-calibration.json --output runs/hardware-preview
+```
+
+For a supervised trial, enable the assigned arm in RUA and confirm that it is
+holding. Run the model-controlled loop with verified physical calibration:
+
+```sh
+../../rua/examples/mujoco_sim/.venv/bin/python hardware_pickup.py \
+  --calibration runs/hardware-calibration.json --output runs/hardware-trial \
+  --execute --speed 0.15
+```
+
+Supply `--arm NAME` if the RUA robot has multiple arms. The runner uses only the
+calibrated wrist camera and logs the exact observation, proposal, command
+outcome and wrist image for each turn. It leaves the arm holding on termination.
+RUA job handles are used so an interrupted motion can be cancelled. When Astra
+requests final verification, the hardware runner holds for two seconds and
+saves the final wrist frame and measured encoder feedback. An operator checks
+the achieved angle, clearance and retention on the bench. There is no physical
+finger force measurement in this runner. The hardware execution path must be
+validated on the assigned robot; simulation contact metrics are evaluator-only.
+
 ## Regenerate the key geometry
 
 `generate_key_assets.py` produces the two checked-in MJCF mesh and geometry

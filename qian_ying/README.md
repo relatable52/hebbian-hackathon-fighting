@@ -5,6 +5,12 @@ The [practice-padlock simulator](simulator/README.md) adds a free 90 × 37 ×
 the team's SO-101 MuJoCo scene. The contact-driven robot demo slides the key
 with the upper fixed finger, closes the lower moving finger under the exposed
 bow and lifts it.
+The [Astra movement loop](simulator/README.md#astra-controlled-movement-loop)
+connects the team's API adapter to individual simulated Cartesian and gripper
+actions with one wrist RGB frame and encoder-equivalent feedback after every
+decision. The default grasp approaches perpendicular to the wide outer edge of the handle. Simulator
+contact and key-state measurements are reserved for independent evaluation.
+Teammates can follow the [RUA hardware pickup instructions](simulator/README.md#teammate-hardware-trial-rua-so-101) to use the same Astra picking rules on a calibrated physical arm.
 
 Run the recorder on the computer connected to your microphone. While the team
 controls the assigned SO-101 through RUA Cloud, the recorder keeps one
