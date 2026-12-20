@@ -1,0 +1,90 @@
+<mujocoinclude>
+  <!-- Approximate inverted 4M padlock and printed holder. Local X = width,
+       local -Y = pictured front, local +Z = up. Fixture origin is 105 mm
+       above the ground. The assembly is fixed to the workbench. -->
+  <body name="lock_fixture" pos="0.165 0.137 0.105">
+    <!-- Black U-frame, including its mounting foot and stepped upper ends. -->
+    <geom name="lock_mount_base" class="lock_black" pos="0 0 -0.0975" size="0.062 0.030 0.0075"/>
+    <geom name="lock_mount_left" class="lock_black" pos="-0.053 0 -0.040" size="0.009 0.021 0.052"/>
+    <geom name="lock_mount_right" class="lock_black" pos="0.053 0 -0.040" size="0.009 0.021 0.052"/>
+    <geom name="lock_mount_left_tab" class="lock_black" pos="-0.057 0 0.005" size="0.011 0.021 0.009"/>
+    <geom name="lock_mount_right_tab" class="lock_black" pos="0.057 0 0.005" size="0.011 0.021 0.009"/>
+
+    <!-- White retaining pieces on the red housing and bridge over its bottom. -->
+    <geom name="lock_clamp_left" class="lock_white" pos="-0.0445 0 0.065" size="0.0055 0.021 0.038"/>
+    <geom name="lock_clamp_right" class="lock_white" pos="0.0445 0 0.065" size="0.0055 0.021 0.038"/>
+    <geom name="lock_clamp_left_flange" class="lock_white" pos="-0.058 0 0.041" size="0.010 0.021 0.004"/>
+    <geom name="lock_clamp_right_flange" class="lock_white" pos="0.058 0 0.041" size="0.010 0.021 0.004"/>
+    <geom name="lock_clamp_bridge" class="lock_white" pos="0 -0.022 0.0265" size="0.068 0.006 0.0175"/>
+    <geom name="lock_clamp_center" class="lock_white" pos="0 -0.030 0.027" size="0.016 0.0035 0.0185"/>
+    <geom name="lock_clamp_center_stop" class="lock_black" pos="0 -0.029 0.0045" size="0.016 0.0045 0.004"/>
+    <geom name="lock_clamp_back" class="lock_white" pos="0 0.019 0.012" size="0.044 0.004 0.007"/>
+    <!-- Four countersunk fastener recesses, represented as surface details. -->
+    <geom class="lock_trim" type="cylinder" pos="-0.050 -0.0281 0.035" size="0.0033 0.0003" quat="0.707107 0.707107 0 0" rgba="0.52 0.51 0.51 1"/>
+    <geom class="lock_trim" type="cylinder" pos="-0.050 -0.0281 0.018" size="0.0033 0.0003" quat="0.707107 0.707107 0 0" rgba="0.52 0.51 0.51 1"/>
+    <geom class="lock_trim" type="cylinder" pos="0.050 -0.0281 0.035" size="0.0033 0.0003" quat="0.707107 0.707107 0 0" rgba="0.52 0.51 0.51 1"/>
+    <geom class="lock_trim" type="cylinder" pos="0.050 -0.0281 0.018" size="0.0033 0.0003" quat="0.707107 0.707107 0 0" rgba="0.52 0.51 0.51 1"/>
+
+    <!-- Red translucent housing: 78 x 34 x 89 mm. The shackle is underneath
+         and the top has an open, vertical keyway. -->
+    <body name="practice_padlock" pos="0 0 0.0545">
+      <!-- Collidable envelope formed around a 22 x 6 mm open channel. -->
+      <geom name="lock_housing_left" class="lock_collision" pos="-0.025 0 0" size="0.014 0.017 0.0445"/>
+      <geom name="lock_housing_right" class="lock_collision" pos="0.025 0 0" size="0.014 0.017 0.0445"/>
+      <geom name="lock_keyway_front_wall" class="lock_collision" pos="0 -0.010 0" size="0.011 0.007 0.0445"/>
+      <geom name="lock_keyway_back_wall" class="lock_collision" pos="0 0.010 0" size="0.011 0.007 0.0445"/>
+      <geom name="lock_keyway_stop" class="lock_collision" pos="0 0 -0.0285" size="0.011 0.003 0.016"/>
+
+      <!-- Thin red cover panels reveal simplified core and pin details. -->
+      <geom name="lock_red_front" class="lock_shell" pos="0 -0.016 0" size="0.0375 0.001 0.0435"/>
+      <geom name="lock_red_back" class="lock_shell" pos="0 0.016 0" size="0.0375 0.001 0.0435"/>
+      <geom class="lock_shell" pos="-0.038 0 0" size="0.001 0.016 0.0435"/>
+      <geom class="lock_shell" pos="0.038 0 0" size="0.001 0.016 0.0435"/>
+      <geom class="lock_shell" pos="0 0 -0.0435" size="0.038 0.016 0.001"/>
+      <!-- Four top panels outline the opening. Its actual clearance is
+           determined by the collidable envelope above. -->
+      <geom class="lock_shell" pos="-0.025 0 0.0435" size="0.014 0.017 0.001"/>
+      <geom class="lock_shell" pos="0.025 0 0.0435" size="0.014 0.017 0.001"/>
+      <geom class="lock_shell" pos="0 -0.010 0.0435" size="0.011 0.007 0.001"/>
+      <geom class="lock_shell" pos="0 0.010 0.0435" size="0.011 0.007 0.001"/>
+      <!-- Moulded rim and visible inner components. -->
+      <geom class="lock_trim" type="box" pos="0 0 -0.013" size="0.0105 0.0029 0.001" rgba="0.16 0.035 0.045 1"/>
+      <geom class="lock_trim" type="mesh" mesh="lock_core_mesh" pos="0 0 0.006" rgba="0.21 0.19 0.20 1"/>
+      <geom class="lock_trim" type="mesh" mesh="lock_ring_mesh" pos="0 0 0.031"/>
+      <geom class="lock_trim" type="mesh" mesh="lock_ring_mesh" pos="0 0 0.011"/>
+      <geom class="lock_trim" type="mesh" mesh="lock_ring_mesh" pos="0 0 -0.009"/>
+      <geom class="lock_trim" type="capsule" fromto="0.013 0 0.031 0.031 0 0.031" size="0.003"/>
+      <geom class="lock_trim" type="capsule" fromto="0.013 0 0.011 0.032 0 0.011" size="0.003"/>
+      <geom class="lock_trim" type="capsule" fromto="0.013 0 -0.009 0.033 0 -0.009" size="0.003"/>
+      <geom class="lock_trim" type="capsule" fromto="-0.025 0 -0.040 -0.025 0 0.031" size="0.005"/>
+      <geom class="lock_trim" type="cylinder" pos="-0.025 0 0.029" size="0.008 0.0025"/>
+      <geom class="lock_trim" type="cylinder" pos="-0.025 0 -0.021" size="0.008 0.0025"/>
+
+      <!-- Closed gray U-shaped shackle, fixed to the mounted housing. -->
+      <geom name="lock_shackle_left_leg" class="lock_shackle" fromto="-0.024 0 -0.0425 -0.024 0 -0.0755"/>
+      <geom name="lock_shackle_right_leg" class="lock_shackle" fromto="0.024 0 -0.0425 0.024 0 -0.0755"/>
+      <geom name="lock_shackle_bend_00" class="lock_shackle" fromto="-0.024000 0.000000 -0.075500 -0.023539 0.000000 -0.080182"/>
+      <geom name="lock_shackle_bend_01" class="lock_shackle" fromto="-0.023539 0.000000 -0.080182 -0.022173 0.000000 -0.084684"/>
+      <geom name="lock_shackle_bend_02" class="lock_shackle" fromto="-0.022173 0.000000 -0.084684 -0.019955 0.000000 -0.088834"/>
+      <geom name="lock_shackle_bend_03" class="lock_shackle" fromto="-0.019955 0.000000 -0.088834 -0.016971 0.000000 -0.092471"/>
+      <geom name="lock_shackle_bend_04" class="lock_shackle" fromto="-0.016971 0.000000 -0.092471 -0.013334 0.000000 -0.095455"/>
+      <geom name="lock_shackle_bend_05" class="lock_shackle" fromto="-0.013334 0.000000 -0.095455 -0.009184 0.000000 -0.097673"/>
+      <geom name="lock_shackle_bend_06" class="lock_shackle" fromto="-0.009184 0.000000 -0.097673 -0.004682 0.000000 -0.099039"/>
+      <geom name="lock_shackle_bend_07" class="lock_shackle" fromto="-0.004682 0.000000 -0.099039 -0.000000 0.000000 -0.099500"/>
+      <geom name="lock_shackle_bend_08" class="lock_shackle" fromto="-0.000000 0.000000 -0.099500 0.004682 0.000000 -0.099039"/>
+      <geom name="lock_shackle_bend_09" class="lock_shackle" fromto="0.004682 0.000000 -0.099039 0.009184 0.000000 -0.097673"/>
+      <geom name="lock_shackle_bend_10" class="lock_shackle" fromto="0.009184 0.000000 -0.097673 0.013334 0.000000 -0.095455"/>
+      <geom name="lock_shackle_bend_11" class="lock_shackle" fromto="0.013334 0.000000 -0.095455 0.016971 0.000000 -0.092471"/>
+      <geom name="lock_shackle_bend_12" class="lock_shackle" fromto="0.016971 0.000000 -0.092471 0.019955 0.000000 -0.088834"/>
+      <geom name="lock_shackle_bend_13" class="lock_shackle" fromto="0.019955 0.000000 -0.088834 0.022173 0.000000 -0.084684"/>
+      <geom name="lock_shackle_bend_14" class="lock_shackle" fromto="0.022173 0.000000 -0.084684 0.023539 0.000000 -0.080182"/>
+      <geom name="lock_shackle_bend_15" class="lock_shackle" fromto="0.023539 0.000000 -0.080182 0.024000 0.000000 -0.075500"/>
+
+      <!-- Z points outward, X along the slot. These sites define the
+           approach, opening plane and end of the guide for later control. -->
+      <site name="lock_keyway_entry" pos="0 0 0.0445" size="0.0015" rgba="0 0 0 0"/>
+      <site name="lock_keyway_approach" pos="0 0 0.0745" size="0.0015" rgba="0 0 0 0"/>
+      <site name="lock_keyway_depth" pos="0 0 -0.0125" size="0.0015" rgba="0 0 0 0"/>
+    </body>
+  </body>
+</mujocoinclude>

@@ -1,17 +1,39 @@
-<mujoco model="SO-101 practice key workbench">
-  <statistic center="0.16 0 0.12" extent="0.46"/>
+<mujoco model="SO-101 practice padlock workbench">
+  <statistic center="0.16 0.06 0.12" extent="0.46"/>
   <visual>
     <global azimuth="135" elevation="-24"/>
     <headlight ambient="0.36 0.36 0.36" diffuse="0.65 0.65 0.65" specular="0.35 0.35 0.35"/>
     <quality shadowsize="2048"/>
   </visual>
+  <default>
+    <default class="lock_black">
+      <geom type="box" rgba="0.075 0.079 0.085 1" friction="0.5 0.005 0.0001"/>
+    </default>
+    <default class="lock_white">
+      <geom type="box" rgba="0.91 0.91 0.92 1" friction="0.5 0.005 0.0001"/>
+    </default>
+    <default class="lock_shackle">
+      <geom type="capsule" size="0.0047" rgba="0.58 0.62 0.65 1" friction="0.45 0.005 0.0001"/>
+    </default>
+    <default class="lock_collision">
+      <geom type="box" rgba="0 0 0 0" group="3" friction="0.4 0.005 0.0001" solref="0.006 1"/>
+    </default>
+    <default class="lock_trim">
+      <geom contype="0" conaffinity="0" mass="0" rgba="0.36 0.38 0.41 1"/>
+    </default>
+    <default class="lock_shell">
+      <geom type="box" material="lock_red" contype="0" conaffinity="0" mass="0"/>
+    </default>
+  </default>
   <asset>
     <texture type="skybox" builtin="gradient" rgb1="0.35 0.46 0.59" rgb2="0.08 0.10 0.14" width="256" height="1536"/>
     <texture type="2d" name="floor" builtin="checker" rgb1="0.16 0.24 0.31" rgb2="0.12 0.19 0.25" width="256" height="256"/>
     <material name="floor" texture="floor" texuniform="true" texrepeat="3 3" reflectance="0.1"/>
     <material name="platform_finish" rgba="0.20 0.28 0.34 1" specular="0.2" shininess="0.3"/>
     <material name="key_silver" rgba="0.49 0.53 0.57 1" specular="0.55" shininess="0.65"/>
+    <material name="lock_red" rgba="0.72 0.035 0.07 0.63" specular="0.6" shininess="0.8"/>
     <include file="assets/key_meshes.xml"/>
+    <include file="assets/lock_meshes.xml"/>
   </asset>
   <worldbody>
     <light pos="0.3 -0.35 1.1" dir="-0.1 0.25 -1" type="directional" diffuse="0.75 0.75 0.75"/>
@@ -48,8 +70,12 @@
       <site name="key_tip" pos="0.045 -0.001 0" size="0.001" rgba="0 0 0 0"/>
     </body>
 
-    <!-- Close-up for examining the placement and later grasp contact. -->
+    <include file="assets/lock_fixture.xml"/>
+
+    <!-- Close-ups for examining placement, grasp and key insertion. -->
     <camera name="key_overhead" pos="0.225 0 0.28" quat="1 0 0 0" fovy="35"/>
     <camera name="key_closeup" pos="0.32 -0.16 0.20" mode="targetbody" target="practice_key" fovy="35"/>
+    <camera name="lock_front" pos="0.165 -0.118 0.17" mode="targetbody" target="lock_fixture" fovy="50"/>
+    <camera name="lock_keyway" pos="0.24 0.035 0.32" mode="targetbody" target="practice_padlock" fovy="40"/>
   </worldbody>
 </mujoco>

@@ -1,4 +1,4 @@
-"""Preview the free practice key or connect its scene to a RUA SO-101 server."""
+"""Preview the practice padlock workbench or connect it to a RUA SO-101 server."""
 from __future__ import annotations
 
 import argparse
@@ -43,7 +43,7 @@ def standalone_scene():
     model.opt.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     data = mujoco.MjData(model)
     # An elevated free-space pose keeps the initial view clear of the platform.
-    for name, angle in {"shoulder_pan": -0.65, "shoulder_lift": -0.65,
+    for name, angle in {"shoulder_pan": 1.25, "shoulder_lift": -0.65,
                         "elbow_flex": 0.48, "wrist_flex": 0.68,
                         "wrist_roll": 0.0, "gripper": 0.8}.items():
         data.joint(scene_name("arm", name)).qpos[0] = angle
@@ -61,6 +61,7 @@ def key_state(model, data):
         if any(name.startswith("key_collision_") for name in names):
             contacts.update(name for name in names if not name.startswith("key_collision_"))
     velocity = data.joint("key_free").qvel
+    lock = data.body("practice_padlock")
     return {
         "sampled_monotonic_ns": time.monotonic_ns(),
         "sim_time_s": float(data.time),
@@ -72,16 +73,74 @@ def key_state(model, data):
         "tip_site_m": data.site("key_tip").xpos.tolist(),
         "contact_geoms": sorted(contacts),
         "mass_kg": float(model.body_mass[model.body("practice_key").id]),
+        "lock": {
+            "position_m": lock.xpos.tolist(),
+            "quaternion_wxyz": lock.xquat.tolist(),
+            "keyway_entry_m": data.site("lock_keyway_entry").xpos.tolist(),
+            "keyway_rotation_matrix": data.site("lock_keyway_entry").xmat.reshape(3, 3).tolist(),
+            "keyway_approach_m": data.site("lock_keyway_approach").xpos.tolist(),
+            "keyway_depth_m": data.site("lock_keyway_depth").xpos.tolist(),
+        },
+    }
+
+
+def lock_geometry_check(model, data):
+    """Check the open keyway using the actual key's convex collision meshes."""
+    probe = mujoco.MjData(model)
+    probe.qpos[:] = data.qpos
+    probe.ctrl[:] = data.ctrl
+    key_joint = probe.joint("key_free")
+    entry = data.site("lock_keyway_entry")
+    frame = entry.xmat.reshape(3, 3)
+    # Key local +X points down into the opening, +Y spans the slot, and
+    # local +Z (the thickness axis) is normal to the slot's long dimension.
+    rotation = frame @ np.array([[0., 1., 0.], [0., 0., -1.], [-1., 0., 0.]])
+    quat = np.empty(4)
+    mujoco.mju_mat2Quat(quat, rotation.ravel())
+
+    def lock_contacts(depth, offset):
+        # Centre the asymmetric blade in the slot. The tip extends 45 mm
+        # from the key body origin; negative depth puts it above the opening.
+        key_joint.qpos[:3] = entry.xpos + frame @ np.array(
+            [offset - 0.00375, 0., 0.045 - depth]
+        )
+        key_joint.qpos[3:] = quat
+        mujoco.mj_forward(model, probe)
+        contacts = set()
+        for contact in probe.contact[:probe.ncon]:
+            names = (model.geom(contact.geom1).name, model.geom(contact.geom2).name)
+            if any(name.startswith("key_collision_") for name in names):
+                contacts.update(name for name in names if name.startswith("lock_"))
+        return sorted(contacts)
+
+    # Confirm the blade can enter straight down from free space to 55 mm.
+    for depth in np.linspace(-0.005, 0.055, 61):
+        contacts = lock_contacts(depth, 0.)
+        if contacts:
+            raise RuntimeError(f"Aligned key intersects the lock at depth {depth:.3f} m: {contacts}")
+    misaligned = lock_contacts(0.025, 0.008)
+    bottomed = lock_contacts(0.058, 0.)
+    if not misaligned or "lock_keyway_stop" not in bottomed:
+        raise RuntimeError("Keyway does not block a misaligned or over-inserted key")
+    return {
+        "clear_insert_depth_m": 0.055,
+        "misaligned_contact_geoms": misaligned,
+        "depth_stop_contact_geoms": bottomed,
     }
 
 
 def settle_check(model, data):
-    """Confirm the passive key settles on its platform with the arm nearby."""
+    """Confirm stable key placement and unobstructed initial lock placement."""
     initial = data.body("practice_key").xpos.copy()
     for _ in range(round(2 / model.opt.timestep)):
         mujoco.mj_step(model, data)
     mujoco.mj_forward(model, data)
     state = key_state(model, data)
+    fixture_contacts = []
+    for contact in data.contact[:data.ncon]:
+        names = (model.geom(contact.geom1).name, model.geom(contact.geom2).name)
+        if any(name.startswith("lock_") for name in names) and any(name.startswith("arm_") for name in names):
+            fixture_contacts.append(names)
     position = np.array(state["position_m"])
     if (abs(position[2] - 0.037) > 0.0008
             or np.linalg.norm(position[:2] - initial[:2]) > 0.002
@@ -89,24 +148,27 @@ def settle_check(model, data):
             or np.linalg.norm(state["angular_velocity_rad_s"]) > 0.05
             or "platform_top" not in state["contact_geoms"]
             or any(name.startswith("arm_") for name in state["contact_geoms"])
+            or fixture_contacts
             or any(warning.number for warning in data.warning)):
-        raise RuntimeError(f"Key placement failed to settle cleanly: {state}")
+        raise RuntimeError(f"Workbench placement failed to settle cleanly: {state}; fixture contacts: {fixture_contacts}")
     state["settled"] = True
+    state["keyway_check"] = lock_geometry_check(model, data)
     return state
 
 
 def render_previews(model, data, directory):
     directory.mkdir(parents=True, exist_ok=True)
     camera = mujoco.MjvCamera()
-    camera.lookat[:] = [0.15, 0, 0.10]
-    camera.distance = 0.58
+    camera.lookat[:] = [0.13, 0.025, 0.11]
+    camera.distance = 0.66
     camera.azimuth, camera.elevation = 135, -30
     # Enable a high-resolution offscreen view for inspecting the key geometry.
     model.vis.global_.offwidth = max(model.vis.global_.offwidth, 1024)
     model.vis.global_.offheight = max(model.vis.global_.offheight, 768)
     with mujoco.Renderer(model, 768, 1024) as renderer:
         for name, view in (("workbench", camera), ("key_overhead", "key_overhead"),
-                           ("key_closeup", "key_closeup")):
+                           ("key_closeup", "key_closeup"), ("lock_front", "lock_front"),
+                           ("lock_keyway", "lock_keyway")):
             renderer.update_scene(data, camera=view)
             Image.fromarray(renderer.render()).save(directory / f"{name}.png")
 
@@ -117,7 +179,8 @@ def run_connected(directory):
     model, data = build_scene(configs, settings)
     renderer = None
     views = {"overview": overview_camera(configs), "key_overhead": "key_overhead",
-             "key_closeup": "key_closeup"}
+             "key_closeup": "key_closeup", "lock_front": "lock_front",
+             "lock_keyway": "lock_keyway"}
     for arm in configs:
         views["wrist" if len(configs) == 1 else f"{arm}_wrist"] = scene_name(arm, "wrist")
 
