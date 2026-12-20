@@ -325,3 +325,43 @@ All six peaks were detected within 1.8 ms of their reference position and
 matched the expected motion state. These repeated reference clicks test
 time alignment and the physical robot's microphone and network timing remain
 to be validated.
+
+## Physical Astra pickup and free-space continuation
+
+The supervised physical trial on 20 December 2026 used the measured local
+wrist reference files from `amit_kumar/Hebbian_Hackathon/config/local_key_servo/`.
+`astra_calibrated_pickup.py` collects a new wrist observation, estimates the
+current key placement, retargets the grasp corridor and previews the resulting
+poses in RUA. Astra selects batches of up to ten calibrated movements, with
+encoder and wrist checkpoint feedback between movements.
+
+The grasp rule is to align the gripper perpendicular to the selected key edge
+and centre the broad-face pinch on solid exposed material toward the bow's
+neck, with clearance for the lower finger. Iterative wrist-image and measured
+tool-height corrections refine that contact before closure. An empty closure
+is grounds to reopen and relocate the key. The successful physical retry
+confirmed 5.56% gripper opening at contact, 29.9 mm of lift and continued
+retention at 4.86% opening. These measurements guide later reasoning with a
+fresh observation of the current fixture and key placement.
+
+After verified pickup, `astra_free_space.py` proposes an elevated lift and
+retreat using the live wrist image and gripper encoder. The successful trial
+used seven small movements in two Astra batches and three wrist images,
+raising the tool from 85.99 to 142.97 mm and retreating 31.26 mm toward the
+base. The gripper opening remained 4.86% throughout. The validated speed was
+0.10 rad/s for this loaded free-space motion. A separate 0.50 rad/s observation
+move was stopped by RUA for tracking lag; increased speed requires physical
+tracking validation.
+
+From the `qian_ying/` directory, with a compatible RUA 0.3 SDK and local
+credentials configured, preview or execute the continuation of a verified held
+grasp:
+
+```sh
+python astra_free_space.py --output runs/free-space-preview
+python astra_free_space.py --output runs/free-space-trial --execute
+```
+
+The execution command leaves the arm holding the key after verification.
+The run directories store images, decision records and measured outcomes.
+Keep the physical calibration references local to their assigned robot.
