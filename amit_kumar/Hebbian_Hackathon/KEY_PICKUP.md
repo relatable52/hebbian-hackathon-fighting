@@ -64,6 +64,22 @@ Physical contact, friction, camera distortion and servo tracking remain unverifi
 python3 key_pose.py key.jpg --overlay detection.png
 ```
 
+For the oblique 320 × 240 wrist view with the grey key on the blue stand,
+use the following command when the broad end is on the left and the blade
+points right within about 20° of horizontal.
+
+```bash
+python3 key_pose.py wrist.jpg --wrist-grey --overlay wrist-check.png
+```
+
+This mode uses colour and the change in silhouette width at the neck.
+It reports the head centre and a separate orange `pinch_candidate` toward
+the neck to avoid the ring hole on this key. The position is a suggestion
+in pixels. Check the hole, the available overhang and the full fingertip
+footprint separately. It does not measure depth or table clearance. It
+rejects missing and multiple candidates. Use a new view if the key appears
+edge-on or the lighting has changed.
+
 Use `--roi X Y WIDTH HEIGHT` to isolate one key with a margin around the
 entire outline. The **green** line is the detected outline, the **blue**
 arrow points from the head toward the blade tip. The **orange** arrow

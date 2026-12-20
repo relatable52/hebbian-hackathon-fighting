@@ -88,9 +88,50 @@ def detect(image, roi=None):
     return fit, contour
 
 
+def detect_wrist(image):
+    """Oblique SO-101 view with the grey key pointing right on a blue stand."""
+    # The blade looks shorter at this angle, so the upright head edges
+    # can bias the PCA axis. Measure the silhouette in image columns.
+    mask = ((np.ptp(image, axis=2) < 28) & (image.max(axis=2) < 145)).astype(np.uint8)
+    mask = cv.morphologyEx(mask, cv.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    height, width = mask.shape
+    candidates = []
+    for c in cv.findContours(mask, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_NONE)[0]:
+        x, y, w, h = cv.boundingRect(c)
+        if min(x, y, width-x-w, height-y-h) < 3 or w < 65 or not 0.4 < h/w < 0.85:
+            continue
+        # Use the exterior for width measurement. The ring hole is inside it.
+        filled = np.zeros((h, w), np.uint8)
+        cv.drawContours(filled, [c], -1, 1, cv.FILLED, offset=(-x, -y))
+        widths = filled.sum(axis=0)
+        head = np.flatnonzero(widths >= 0.65*h)
+        if len(head) < 3:
+            continue
+        start, end = head[[0, -1]]
+        if start > 0.16*w or not 0.20*w < end-start < 0.44*w or np.max(np.diff(head)) > 2:
+            continue
+        blade = widths[round(0.50*w):round(0.93*w)]
+        if not 0.15 < np.median(blade)/h < 0.5 or np.min(blade) < 0.1*h:
+            continue
+        centre = np.array([x+(start+end)/2, y+np.median(np.nonzero(filled[:, start:end+1])[0])])
+        tip = np.array([x+w-1, y+np.median(np.nonzero(filled[:, -4:])[0])])
+        if abs(tip[1]-centre[1]) > 0.36*(tip[0]-centre[0]):
+            continue
+        # This key has a hole near the free end. Suggest a point partway
+        # toward the neck for visual inspection. This does not test pad fit.
+        pinch = np.array([x+start+0.70*(end-start), centre[1]])
+        edges = np.array([[centre[0], y], [centre[0], y+h-1]])
+        fit = dict(head=centre, tip=tip, edges=edges, width=h-1, length=w-1, pinch=pinch)
+        candidates.append((fit, c[:, 0, :].astype(float)))
+    if len(candidates) != 1:
+        raise ValueError(f"Found {len(candidates)} wrist candidates. Expected one grey key pointing right.")
+    return candidates[0]
+
+
 def describe(fit, grasp="faces"):
     direction = fit["tip"] - fit["head"]
     return {
+        **({"pinch_candidate": fit["pinch"].round(2).tolist()} if "pinch" in fit else {}),
         "head": fit["head"].round(2).tolist(),
         "blade_tip_estimate": fit["tip"].round(2).tolist(),
         "head_to_tip_deg": round(math.degrees(math.atan2(direction[1], direction[0])), 2),
@@ -155,7 +196,7 @@ def diagnostic(image, contour, fit, path, grasp):
 
     output = image.copy()
     cv.polylines(output, [contour.astype(np.int32)], True, (100, 245, 90), 1, cv.LINE_AA)
-    centre = point(fit["head"])
+    centre = point(fit.get("pinch", fit["head"]))
     cv.arrowedLine(output, centre, point(fit["tip"]), (255, 200, 0), 2, cv.LINE_AA)
     orange = (0, 115, 255)
     if grasp == "faces":
@@ -180,6 +221,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("--grasp", choices=["faces", "edges"], default="faces")
+    parser.add_argument("--wrist-grey", action="store_true",
+                        help="Pixel check for a grey key pointing right on the blue stand")
     parser.add_argument("--roi", type=int, nargs=4, metavar=("X", "Y", "WIDTH", "HEIGHT"))
     parser.add_argument("--plane", type=Path, help="Calibration JSON for this exact wrist view and key height")
     parser.add_argument("--overlay", type=Path, help="Write a diagnostic image with proposed jaw contacts")
@@ -188,7 +231,9 @@ def main():
     if image is None:
         parser.error("Cannot read the image.")
     try:
-        fit, contour = detect(image, args.roi)
+        if args.wrist_grey and (args.roi or args.plane or args.grasp != "faces"):
+            parser.error("--wrist-grey supports full-frame face pinch diagnostics in pixels only.")
+        fit, contour = detect_wrist(image) if args.wrist_grey else detect(image, args.roi)
         result = {"grasp": args.grasp, "image_px": describe(fit, args.grasp)}
         if args.overlay:
             if args.overlay.resolve() == args.image.resolve():

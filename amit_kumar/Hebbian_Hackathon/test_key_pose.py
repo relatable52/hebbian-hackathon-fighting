@@ -7,7 +7,7 @@ import cv2 as cv
 import numpy as np
 
 from key_calibrate import card
-from key_pose import calibrated_pose, describe, detect, plane_transform
+from key_pose import calibrated_pose, describe, detect, detect_wrist, plane_transform
 
 
 def example(angle=0):
@@ -23,6 +23,26 @@ def example(angle=0):
 
 
 class KeyTest(unittest.TestCase):
+    def test_oblique_grey_wrist_view(self):
+        image = np.full((240, 320, 3), 210, np.uint8)
+        image[:166, 114:160] = [155, 140, 80]
+        image[:166, 160:260] = [203, 195, 158]
+        empty = image.copy()
+        # Foreshortened blade, shadow on the table and a hole in the head.
+        cv.rectangle(image, (78, 40), (112, 95), (120, 110, 95), -1)
+        key = np.array([[132, 115], [135, 119], [155, 115], [163, 95], [212, 82],
+                        [214, 75], [207, 67], [202, 70], [195, 65], [192, 72],
+                        [182, 64], [176, 74], [166, 75], [159, 61], [140, 62], [132, 77]])
+        cv.fillPoly(image, [key], (104, 101, 98))
+        cv.circle(image, (140, 92), 5, (155, 140, 80), -1)
+        fit, _ = detect_wrist(image)
+        np.testing.assert_allclose(fit["head"], [147, 89], atol=3)
+        np.testing.assert_allclose(fit["tip"], [214, 76], atol=3)
+        self.assertTrue(146 < describe(fit)["pinch_candidate"][0] < 157)
+        for invalid in (empty, image[:, :200], np.fliplr(image), np.vstack([image, image])):
+            with self.assertRaises(ValueError):
+                detect_wrist(invalid)
+
     def test_face_pinch_targets_the_centre(self):
         fit, _ = detect(example()[0])
         face = describe(fit)
