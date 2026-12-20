@@ -265,12 +265,14 @@ class RobotTelemetry(threading.Thread):
             self.failure = str(exc)
 
     def _write(self, log, received, event, cursor, payload):
+        stamp = self.clock.stamp(received)
         write_jsonl(log, {
-            **self.clock.stamp(received), "event": event, "cursor": cursor,
+            **stamp, "event": event, "cursor": cursor,
             "robot_id": self.robot, "payload": payload,
         })
         if self.motion_history is not None:
-            self.motion_history.observe(received, event, payload)
+            self.motion_history.observe(received, event, payload,
+                                        received_unix_ns=stamp["local_unix_nano"])
         self.events_written += 1
 
     def close(self):

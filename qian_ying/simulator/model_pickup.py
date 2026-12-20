@@ -556,17 +556,22 @@ def configured_client(timeout):
     return AstraClient(key, timeout=timeout)
 
 
-def render_recorded_trial(directory):
+def render_recorded_trial(directory, *, lock_layout="supplied", decisions_file="model-decisions.jsonl"):
     """Render the measured simulation states without calling Astra or stepping physics."""
     with (directory / "trajectory.jsonl").open() as stream:
         samples = [json.loads(line) for line in stream]
-    with (directory / "model-decisions.jsonl").open() as stream:
+    with (directory / decisions_file).open() as stream:
         turns = [json.loads(line) for line in stream]
     if not samples or not turns:
         raise ValueError("The recorded trial has no trajectory or decisions")
     times = np.array([sample["sim_time_s"] for sample in samples])
-    turn_end = np.array([turn["state_after"]["simulation_time_s"] for turn in turns])
-    model, data = standalone_scene()
+    if decisions_file == "lock-decisions.jsonl":
+        # Early lock trials did not include the simulation clock in their
+        # evaluator records. Their saved trajectory still provides the phase.
+        turn_end = np.array([turn["evaluation_after"].get("simulation_time_s", np.nan) for turn in turns])
+    else:
+        turn_end = np.array([turn["state_after"]["simulation_time_s"] for turn in turns])
+    model, data = standalone_scene(lock_layout=lock_layout)
     joints = [model.joint("arm_" + name) for name in (*ARM_JOINTS, "gripper")]
     qadr = np.array([joint.qposadr[0] for joint in joints])
     camera = WristCamera(model)
@@ -600,11 +605,15 @@ def render_recorded_trial(directory):
             if index > 0 and abs(times[index - 1] - timestamp) < abs(times[index] - timestamp):
                 index -= 1
             sample = samples[index]
-            turn_index = min(int(np.searchsorted(turn_end, sample["sim_time_s"])), len(turns) - 1)
-            turn = turns[turn_index]
-            action = turn["decision"]["action"].replace("_", " ")
             restore(sample)
-            process.stdin.write(frame(f"Astra {turn['turn']} | {action}").tobytes())
+            if np.isfinite(turn_end).all():
+                turn_index = min(int(np.searchsorted(turn_end, sample["sim_time_s"])), len(turns) - 1)
+                turn = turns[turn_index]
+                action = turn["decision"]["action"].replace("_", " ")
+                label = f"Astra {turn['turn']} | {action}"
+            else:
+                label = sample["phase"]
+            process.stdin.write(frame(label).tobytes())
         restore(samples[-1])
         frame("Final recorded state").save(directory / "wrist_final.png")
     finally:

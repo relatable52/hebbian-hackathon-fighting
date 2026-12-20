@@ -10,7 +10,7 @@ connects the team's API adapter to individual simulated Cartesian and gripper
 actions with one wrist RGB frame and encoder-equivalent feedback after every
 decision. The default grasp approaches perpendicular to the wide outer edge of the handle. Simulator
 contact and key-state measurements are reserved for independent evaluation.
-Teammates can follow the [RUA hardware pickup instructions](simulator/README.md#teammate-hardware-trial-rua-so-101) to use the same Astra picking rules on a calibrated physical arm.
+Teammates can follow the [RUA hardware pickup instructions](simulator/README.md#teammate-hardware-trial-rua-so-101) to use the same Astra picking rules on a calibrated physical arm. The [lock approach](simulator/README.md#wrist-only-lock-approach-after-pickup) adds live wrist-only slot detection and model-controlled transport to a pre-insertion hover.
 
 Run the recorder on the computer connected to your microphone. While the team
 controls the assigned SO-101 through RUA Cloud, the recorder keeps one
@@ -281,6 +281,22 @@ RUA's timestamped local receipt times with a 250 ms freshness limit. For remote
 physical experiments, measure the cloud telemetry lag and clock offset during
 calibration before interpreting individual transient timings.
 
+Each acoustic candidate records the analysis window start, centre and end,
+the strongest excess-energy sample's index and monotonic timestamp, and the
+time the detector reported it. Motion feedback is associated independently
+with the analysis centre and the candidate peak. The logs include the latest
+available controller observation, its age at the acoustic timestamp, and the
+apparent difference between the controller's source clock and local receipt
+clock. Candidates crossing an idle/movement transition must also exceed the
+noise profile at their estimated peak. The movement guard compares the peak
+timestamp with the current movement's start. Audio timing discontinuities
+larger than one 20 ms hop invalidate the live acoustic guard.
+
+For a microphone connected to a laptop beside the robot, run capture and the
+movement-reasoning controller on that laptop so their monotonic times share a
+clock. Record the controller's clock difference and transport delay for that
+physical configuration before measuring contact-response latency.
+
 ### Simulation validation results
 
 In a controlled MuJoCo test on 20 December 2026, a noise profile was learned
@@ -299,3 +315,13 @@ were controlled playback, with prerecorded task audio added for the comparison.
 For hardware validation, record fresh background and free-space motion samples
 with the physical microphone, then measure the same attenuation and task-band
 metrics on held-out trials.
+
+An offline synchronization audit of the 24.04 s moving capture found no
+dropped audio blocks and at most 2.58 ms disagreement between block ADC
+timestamps and the PCM sample clock. In a separate controlled replay, motor
+noise followed the measured moving/idle states and a click from the existing
+front-view lock recording was inserted at six known sample positions.
+All six peaks were detected within 1.8 ms of their reference position and
+matched the expected motion state. These repeated reference clicks test
+time alignment and the physical robot's microphone and network timing remain
+to be validated.

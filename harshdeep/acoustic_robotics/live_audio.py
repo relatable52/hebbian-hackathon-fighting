@@ -27,7 +27,8 @@ class LiveAudioSession:
     """
 
     def __init__(self, out: Path, *, device=None, rate=48000, window_s=1.0,
-                 reader=None, robot=None, microphone=None):
+                 reader=None, robot=None, microphone=None, motion_history=None,
+                 block_observer=None):
         if not 8000 <= rate <= 48000 or not .05 <= window_s <= 10:
             raise ValueError("Use 8–48 kHz and 0.05–10 second audio windows")
         if (reader is None) != (robot is None):
@@ -36,6 +37,7 @@ class LiveAudioSession:
         self.window_s = window_s
         self.window_frames = round(rate * window_s)
         self.reader, self.robot = reader, robot
+        self.motion_history, self.block_observer = motion_history, block_observer
         self.mic = microphone
         self.clock = Clock.now()
         self.buffer = PCMBuffer(rate, window_s + .2)
@@ -56,7 +58,8 @@ class LiveAudioSession:
                     raise RuntimeError("Microphone did not deliver its first audio block")
                 self._check()
             if self.reader is not None:
-                self.telemetry = RobotTelemetry(self.reader, self.robot, self.clock, self.out / "robot_events.jsonl")
+                self.telemetry = RobotTelemetry(self.reader, self.robot, self.clock, self.out / "robot_events.jsonl",
+                                                motion_history=self.motion_history)
                 self.telemetry.start()
                 if not self.telemetry.ready.wait(timeout=15):
                     raise RuntimeError("RUA telemetry did not deliver arm state")
@@ -84,9 +87,13 @@ class LiveAudioSession:
                             continue
                         last_block = time.monotonic()
                         self._save(block, wav, log)
+                        if self.block_observer is not None:
+                            self.block_observer(block)
                         self._check()
                 for block in self.mic.remaining():
                     self._save(block, wav, log)
+                    if self.block_observer is not None:
+                        self.block_observer(block)
                 self._check()
         except Exception as error:
             with self.condition:

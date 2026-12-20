@@ -30,7 +30,14 @@ def camera_snapshot(model, data):
     return snapshot
 
 
-def standalone_scene(*, key_pose=None):
+LOCK_LAYOUTS = {
+    "supplied": {"fixture_xyz_m": [.165, .137, .105], "top_m": .204},
+    # A separate lower surface keeps the original lock and its holder intact.
+    "lowered": {"fixture_xyz_m": [.165, .190, -.075], "top_m": .024},
+}
+
+
+def standalone_scene(*, key_pose=None, lock_layout="supplied"):
     """Attach the same soft-gripper SO-101 for a local, unconnected preview."""
     sys.path.insert(0, str(FIXTURE))
     from scene import (scene_name, WRIST_CAMERA_NAME, WRIST_CAMERA_POSITION,
@@ -38,6 +45,16 @@ def standalone_scene(*, key_pose=None):
     from so101_model import So101MujocoModelPin, prepare_so101_mujoco_model
 
     scene = mujoco.MjSpec.from_file(str(ENVIRONMENT))
+    layout = LOCK_LAYOUTS[lock_layout]
+    if lock_layout != "supplied":
+        scene.body("lock_fixture").pos[:] = layout["fixture_xyz_m"]
+        scene.geom("floor").pos[2] = -.180
+        scene.worldbody.add_geom(name="robot_riser", type=mujoco.mjtGeom.mjGEOM_BOX,
+                                 pos=[0., 0., -.090], size=[.055, .055, .090],
+                                 rgba=[.22, .25, .28, 1.])
+        scene.worldbody.add_geom(name="platform_support", type=mujoco.mjtGeom.mjGEOM_BOX,
+                                 pos=[.275, 0., -.090], size=[.085, .070, .090],
+                                 rgba=[.22, .28, .34, 1.])
     if key_pose is not None:
         key = scene.body("practice_key")
         key.pos[:] = key_pose[:3]

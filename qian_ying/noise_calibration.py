@@ -26,6 +26,10 @@ SPECTRAL_FLOOR = 1e-12
 class Motion:
     moving: bool
     vector: tuple[float, ...]
+    observed_monotonic_ns: int | None = None
+    source_unix_nano: str | None = None
+    receive_minus_source_ms: float | None = None
+    relative_receive_delay_ms: float | None = None
 
 
 IDLE = Motion(False, (0.0,) * FEATURE_DIM)
@@ -42,6 +46,7 @@ class MotionHistory:
         self._lock = threading.Lock()
         self._last_frame = None
         self._last_jaw = {}
+        self._minimum_clock_difference_ms = None
 
     def _append(self, timestamp, motion):
         self._times.append(timestamp)
@@ -52,12 +57,13 @@ class MotionHistory:
                 del self._times[:cutoff]
                 del self._states[:cutoff]
 
-    def observe(self, timestamp, event, payload):
+    def observe(self, timestamp, event, payload, *, received_unix_ns=None):
         with self._lock:
             if event in {"resync_required", "stream_error", "stream_resync", "stream_reconnect"} or payload.get("kind") == "resync_required":
                 self._append(timestamp, None)
                 self._last_frame = None
                 self._last_jaw.clear()
+                self._minimum_clock_difference_ms = None
                 return
             # Snapshot and replayed initial records may predate the recording.
             if event != "server":
@@ -74,14 +80,29 @@ class MotionHistory:
                 # aggregate state. Avoid mixing their different jaw units.
                 if self._last_frame is not None and timestamp - self._last_frame < 150_000_000:
                     return
-                self._sample(timestamp, arm, "measured_joints", "measured_joint_velocities", "gripper_opening")
+                self._sample(timestamp, arm, "measured_joints", "measured_joint_velocities", "gripper_opening",
+                             arm.get("sampled_unix_nano"), received_unix_ns)
             elif payload.get("kind") == "frame" and payload.get("arm") == self.arm:
                 frame = payload["frame"]["event"]
                 if frame.get("kind") == "state":
                     self._last_frame = timestamp
-                    self._sample(timestamp, frame, "positions", "velocities", "gripper_angle")
+                    self._sample(timestamp, frame, "positions", "velocities", "gripper_angle",
+                                 payload["frame"].get("emitted_unix_nano"), received_unix_ns)
 
-    def _sample(self, timestamp, sample, position_key, velocity_key, jaw_key):
+    def _sample(self, timestamp, sample, position_key, velocity_key, jaw_key, source_unix_ns, received_unix_ns):
+        clock_difference = relative_delay = None
+        if source_unix_ns is not None and received_unix_ns is not None:
+            # A constant source clock offset cancels in the relative delay.
+            # Reject delayed backlogs using the existing 250 ms freshness limit.
+            clock_difference = (int(received_unix_ns) - int(source_unix_ns)) / 1e6
+            if self._minimum_clock_difference_ms is None:
+                self._minimum_clock_difference_ms = clock_difference
+            self._minimum_clock_difference_ms = min(self._minimum_clock_difference_ms, clock_difference)
+            relative_delay = clock_difference - self._minimum_clock_difference_ms
+            if relative_delay > 250:
+                self._append(timestamp, None)
+                self._last_jaw.clear()
+                return
         positions = np.asarray(sample.get(position_key), dtype=float)
         velocities = np.asarray(sample.get(velocity_key), dtype=float)
         if (positions.shape != (5,) or velocities.shape != (5,)
@@ -105,7 +126,9 @@ class MotionHistory:
         # Use radians and rad/s from either RUA representation. The scales
         # keep position and velocity both relevant to nearest-template matching.
         vector = tuple(np.concatenate((positions / 0.75, velocities / 0.4, [direction])))
-        self._append(timestamp, Motion(moving, vector))
+        self._append(timestamp, Motion(moving, vector, timestamp,
+                                       str(source_unix_ns) if source_unix_ns is not None else None,
+                                       clock_difference, relative_delay))
 
     def at(self, timestamp):
         with self._lock:
@@ -120,7 +143,8 @@ class MotionHistory:
         with (directory / "robot_events.jsonl").open() as events:
             for line in events:
                 row = json.loads(line)
-                history.observe(row["local_monotonic_ns"], row["event"], row["payload"])
+                history.observe(row["local_monotonic_ns"], row["event"], row["payload"],
+                                received_unix_ns=row.get("local_unix_nano"))
         return history
 
 
@@ -356,6 +380,42 @@ class NoiseProcessor:
         if frames:
             filtered_pcm = np.clip(np.rint(filtered[:frames] * 32768), -32768, 32767).astype("<i2").tobytes()
             features = self._features(power, motion, estimate, filtered[:frames], timestamp, frames)
+            features.update(analysis_start_monotonic_ns=features["start_monotonic_ns"],
+                            analysis_center_monotonic_ns=timestamp,
+                            analysis_end_monotonic_ns=self.origin + round(
+                                (self.output_frames + frames + len(raw) // 2) / dsp.rate * 1e9))
+            if features["event_candidate"]:
+                # Locate the strongest excess-energy sample within the actual
+                # analysis window. The output block ends at the window centre.
+                high = (dsp.frequency >= 5000) & (dsp.frequency <= 12000)
+                peak_signal = frame
+                if high.any() and features["high_frequency_excess_db"] > features["excess_db"]:
+                    peak_signal = np.fft.irfft(spectrum * gain * high, n=dsp.length) * dsp.window
+                peak_offset = int(np.argmax(abs(peak_signal[:frames + len(raw) // 2])))
+                peak_frame = self.output_frames + peak_offset
+                features["event_peak_frame"] = peak_frame
+                peak_ns = self.origin + round(peak_frame / dsp.rate * 1e9)
+                features["event_peak_monotonic_ns"] = peak_ns
+                peak_motion = self.motion_at(peak_ns)
+                features["event_motion"] = motion_context(peak_motion, peak_ns)
+                features["event_alignment_status"] = "matched"
+                if peak_motion is None:
+                    features.update(event_candidate=None, event_alignment_status="no_motion_at_peak")
+                elif peak_motion.moving != motion.moving:
+                    # A window crossing a motion transition can see the motor
+                    # start as excess over the idle profile. Require the
+                    # candidate to also exceed the noise expected at its peak.
+                    peak_estimate = self.profile.estimate(peak_motion)
+                    if peak_estimate is None:
+                        features.update(event_candidate=None, event_alignment_status="peak_profile_unmatched")
+                    else:
+                        peak_excess = db(power.sum()) - db(peak_estimate.upper.sum())
+                        if high.any():
+                            peak_excess = max(peak_excess, db(power[high].sum()) - db(peak_estimate.upper[high].sum()))
+                        features.update(event_alignment_status="motion_transition_rechecked",
+                                        event_peak_noise_profile=peak_estimate.kind,
+                                        event_peak_excess_db=peak_excess,
+                                        event_candidate=peak_excess >= self.threshold)
             result = ProcessedWindow(self._previous_raw, filtered_pcm, features)
             self.output_frames += frames
         self._previous, self._previous_raw = current, raw
@@ -375,7 +435,8 @@ class NoiseProcessor:
                     "spectral_centroid_hz": float(power @ dsp.frequency / max(total, SPECTRAL_FLOOR)),
                     "high_frequency_energy_percent": float(100 * power[high].sum() / max(total, SPECTRAL_FLOOR)),
                     "noise_profile": "unmatched" if estimate is None else estimate.kind,
-                    "event_candidate": None}
+                    "event_candidate": None,
+                    "analysis_motion": motion_context(motion, timestamp)}
         if estimate is None:
             features["profile_status"] = "telemetry_unavailable" if motion is None else "movement_unmatched"
         else:
@@ -390,6 +451,21 @@ class NoiseProcessor:
                 excess = max(excess, high_excess)
             features["event_candidate"] = excess >= self.threshold
         return features
+
+
+def motion_context(motion, timestamp):
+    """Expose which available motion observation actually supports an audio timestamp."""
+    if motion is None:
+        return {"state": "unavailable", "timing": "no_recent_observation"}
+    context = {"state": "moving" if motion.moving else "idle",
+               "timing": "constant_or_unstamped_motion"}
+    if motion.observed_monotonic_ns is not None:
+        context.update(timing="local_receipt", observed_monotonic_ns=motion.observed_monotonic_ns,
+                       observation_age_ms=(timestamp - motion.observed_monotonic_ns) / 1e6,
+                       source_unix_nano=motion.source_unix_nano,
+                       receive_minus_source_ms=motion.receive_minus_source_ms,
+                       relative_receive_delay_ms=motion.relative_receive_delay_ms)
+    return context
 
 
 class NoiseOutput:

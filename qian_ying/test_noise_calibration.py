@@ -126,6 +126,46 @@ class CalibrationTests(unittest.TestCase):
         history.observe(ORIGIN + 30_000_000, "stream_error", {})
         self.assertIsNone(history.at(ORIGIN + 40_000_000))
 
+    def test_delayed_source_feedback_does_not_become_fresh_on_receipt(self):
+        history = MotionHistory("arm")
+        arm = {"arm": "arm", "sampled_unix_nano": "1000000000", "measured_joints": [0.] * 5,
+               "measured_joint_velocities": [0.4] * 5, "mode": "moving"}
+        state = {"kind": "state", "state": {"arms": [arm]}}
+        history.observe(ORIGIN, "server", state, received_unix_ns=1_010_000_000)
+        self.assertTrue(history.at(ORIGIN).moving)
+        # A delayed copy received 300 ms later is still the old source sample.
+        history.observe(ORIGIN + 300_000_000, "server", state, received_unix_ns=1_310_000_000)
+        self.assertIsNone(history.at(ORIGIN + 300_000_000))
+
+    def test_acoustic_peak_and_motion_use_the_same_sample_clock(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            record_fixture(base / "idle", self.room)
+            record_fixture(base / "motion", self.room + self.motor, moving=True)
+            profile = calibration_profile([base / "idle"], [base / "motion"])
+            # Place a click shortly after a 20 ms hop boundary. Its detection
+            # window starts earlier, so the window centre is not the click time.
+            peak_frame = 3 * HOP + 145
+            signal = self.room[:5 * HOP].copy()
+            signal[peak_frame] += .7
+            peak_ns = ORIGIN + round(peak_frame / RATE * 1e9)
+            moving = Motion(True, tuple(profile.motion_vectors[0]), peak_ns - 2_000_000)
+            processor = NoiseProcessor(profile, lambda t: moving if t >= peak_ns - 2_000_000 else IDLE)
+            windows = []
+            for start in range(0, len(signal), HOP):
+                windows.extend(processor.feed(pcm(signal[start:start + HOP]),
+                                              first_sample_ns=ORIGIN + round(start / RATE * 1e9)))
+            candidates = [window.features for window in windows if window.features["event_candidate"]]
+            self.assertTrue(candidates)
+            event = candidates[0]
+            self.assertLessEqual(abs(event["event_peak_frame"] - peak_frame), 2)
+            self.assertLessEqual(abs(event["event_peak_monotonic_ns"] - peak_ns), 2 * 1e9 / RATE)
+            self.assertLess(event["analysis_center_monotonic_ns"], event["event_peak_monotonic_ns"])
+            self.assertLess(event["event_peak_monotonic_ns"], event["analysis_end_monotonic_ns"])
+            self.assertEqual(event["analysis_motion"]["state"], "idle")
+            self.assertEqual(event["event_motion"]["state"], "moving")
+            self.assertAlmostEqual(event["event_motion"]["observation_age_ms"], 2, delta=.05)
+
     def test_rejects_movement_without_telemetry_and_different_input(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)

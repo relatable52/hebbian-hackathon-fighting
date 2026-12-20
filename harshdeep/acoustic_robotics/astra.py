@@ -57,7 +57,7 @@ class AstraClient:
             raise AstraAPIError("Unexpected model identifier")
         return MODEL
 
-    def respond(self, payload: dict) -> Decision:
+    def respond_json(self, payload: dict):
         result = self.request("POST", "/v1/responses", payload)
         if result.get("status") != "completed":
             raise AstraAPIError("Astra response was incomplete")
@@ -69,7 +69,13 @@ class AstraClient:
         if len(texts) != 1 or not isinstance(texts[0], str):
             raise AstraAPIError("Expected one structured response")
         try:
-            return Decision.from_payload(json.loads(texts[0]), simulated=False)
+            return json.loads(texts[0])
+        except ValueError as error:
+            raise AstraAPIError("Astra returned invalid JSON") from error
+
+    def respond(self, payload: dict) -> Decision:
+        try:
+            return Decision.from_payload(self.respond_json(payload), simulated=False)
         except ValueError as error:
             raise AstraAPIError("Astra returned an invalid decision") from error
 

@@ -21,11 +21,11 @@ THIN_KEY_CLOSED_RAD = -0.12  # Within the pinned model's -0.1745 rad joint stop.
 VIDEO_FPS = 20
 
 
-def top_bottom_tool_rotation(position, pan_origin, wrist_roll_deg):
+def top_bottom_tool_rotation(position, pan_origin, wrist_roll_deg, wrist_pitch_deg=SLIDE_PITCH_DEG):
     """Reachable radial approach orientation for the five-joint SO-101."""
     relative = np.asarray(position) - np.asarray(pan_origin)
     yaw = np.arctan2(relative[1], relative[0])
-    pitch, roll = np.deg2rad([SLIDE_PITCH_DEG, wrist_roll_deg])
+    pitch, roll = np.deg2rad([wrist_pitch_deg, wrist_roll_deg])
     heading = np.array([
         [np.cos(yaw), -np.sin(yaw), 0.],
         [np.sin(yaw), np.cos(yaw), 0.],
@@ -157,16 +157,17 @@ class PickupTrial:
         self.lower_contacts_before_close = 0
         self.closing_started = False
 
-    def solve_tool_ik(self, position):
+    def solve_tool_ik(self, position, *, rotation=None, initial_q=None):
         """Damped least-squares IK on a copy; only actuator targets move the arm."""
         model, probe = self.model, self.ik_data
         probe.qpos[:] = self.data.qpos
-        q = np.clip(self.data.ctrl[self.actuators], self.lower, self.upper)
+        q = np.clip(self.data.ctrl[self.actuators] if initial_q is None else initial_q, self.lower, self.upper)
         # The fixed finger faces up and the moving finger opens below it.
         # Pitch down so the open lower jaw retracts clear of the platform
         # edge; roll away from the SO-101 wrist's rotation stop.
         target_quat = np.empty(4)
-        rotation = top_bottom_tool_rotation(position, self.pan_origin, self.wrist_roll_deg)
+        if rotation is None:
+            rotation = top_bottom_tool_rotation(position, self.pan_origin, self.wrist_roll_deg)
         mujoco.mju_mat2Quat(target_quat, rotation.ravel())
         current_quat, orientation_error = np.empty(4), np.empty(3)
         jac_pos = np.zeros((3, model.nv))

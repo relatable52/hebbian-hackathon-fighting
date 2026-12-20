@@ -355,6 +355,138 @@ the achieved angle, clearance and retention on the bench. There is no physical
 finger force measurement in this runner. The hardware execution path must be
 validated on the assigned robot; simulation contact metrics are evaluator-only.
 
+## Wrist-only lock approach after pickup
+
+`lock_approach.py` continues the model-controlled task from a held key to a
+pre-insertion hover above the observed lock slot. Astra selects each tool XYZ,
+downward pitch, and radial wrist roll based on the latest wrist RGB frame, joint
+encoder and jaw feedback. The executor previews and interpolates that single
+target. The approximate lock location comes from the visible red housing and
+dark slot in the wrist image, projected onto the surveyed lock-top plane. The
+key-tip estimate combines the visible silver tip and a measured protrusion-length
+prior. Exact key/slot poses and contacts are evaluator-only.
+
+The original `supplied` fixture remains available. Its 204 mm slot height is
+too high for a near-vertical held-key approach in the tested configuration.
+The `lowered` setup places the same lock assembly on a 180 mm lower workbench
+beside the raised robot and key platform, giving a 24 mm slot height relative
+to `base_link`. Astra receives the surveyed height and visually searches for
+the lock's horizontal location. Match the physical installation to the actual
+reachable and calibrated fixture layout.
+
+Run both reasoning phases from a fresh scene:
+
+```sh
+MUJOCO_GL=egl ../../rua/examples/mujoco_sim/.venv/bin/python \
+  -m simulator.lock_approach --layout lowered --output runs/pickup-lock
+```
+
+For a stage-only experiment, start from a previous successfully verified live
+pickup directory. The simulator restores its final measured state without
+replaying its motion; subsequent targets are new model decisions:
+
+```sh
+MUJOCO_GL=egl ../../rua/examples/mujoco_sim/.venv/bin/python \
+  -m simulator.lock_approach --layout lowered \
+  --from-pickup runs/astra-wrist-bow-90-final --output runs/lock-approach
+```
+
+The approach test ends above the slot before insertion. The independent
+simulation verifier checks XY tip error ≤12 mm, 20–45 mm vertical clearance,
+blade direction within 45° of downward, no fixture contact, and a stable
+two-second hold. These tolerances define staging; insertion requires finer
+alignment. On 20 December 2026 the stage-only live Astra trial detected
+the visible slot, chose three transport moves and requested verification.
+The hold passed with 9.6 mm lateral error, 36.6 mm height above the slot,
+41.5° blade tilt from downward, and 100% opposing-face contact
+(`runs/astra-lock-approach-03`). Earlier tries lost grip during transport or
+the hold. The fresh combined run `runs/astra-pickup-lock-end-to-end` exhausted
+its budget during pickup, so the stage-only result establishes the approach
+after a verified grasp. Inference pauses MuJoCo physics; physical retention
+throughout API latency still requires hardware validation.
+
+Render the observed stage from the wrist:
+
+```sh
+MUJOCO_GL=egl ../../rua/examples/mujoco_sim/.venv/bin/python \
+  -m simulator.lock_approach --render-replay runs/lock-approach
+```
+
+For hardware, survey the lock-top plane and permissible search and movement
+bounds; measure the tip protrusion relative to the tool frame with the key
+held. Fill `lock_top_plane_m`, `lock_search_bounds_xy_m`,
+`held_tip_offset_tool_m`, and `lock_motion_bounds_m` in the calibration file.
+Add `--approach-lock` to `hardware_pickup.py --execute` to continue after Astra
+requests the pickup hold and measured encoder feedback supports retention.
+The same lock agent and camera estimator use live RUA state and the designated
+wrist camera. The hardware runner records final wrist and encoder hold evidence
+for operator verification. Exact tip clearance and retention force still need
+physical measurement; the stage has only been validated in simulation.
+
+## Shallow insertion and local acoustic cues
+
+The experimental `lock_insertion.py` phase asks Astra to align and lower the
+held blade into the observed slot. It consumes wrist RGB, encoder/jaw feedback,
+the surveyed opening plane and measured key dimensions. The controller previews
+model-selected Cartesian/pitch/roll targets; the stable visual slot consensus
+and tracked visible blade tip supply approximate spatial errors. The model
+selects incremental moves, withdrawals and reassessments. Actual simulator
+contact, tip depth and hold measurements are reserved for final evaluation.
+
+From `qian_ying/`, use a previously verified live pickup or lock-approach
+checkpoint. This restores the actual recorded final state and then requests
+new live model actions:
+
+```sh
+MUJOCO_GL=egl ../../rua/examples/mujoco_sim/.venv/bin/python \
+  -m simulator.lock_insertion --from-pickup runs/astra-wrist-bow-tuned-01 \
+  --layout lowered --output runs/key-insertion
+```
+
+A recorded earlier insertion attempt can also be continued with
+`--resume-insertion <run-directory>`. Visual memory is reconstructed from
+its wrist images and measured robot feedback. In the 20 December trial
+`runs/astra-key-insertion-03`, Astra moved the tip 3.2 mm into the slot and
+maintained opposing-finger contact through the two-second hold. The tip was
+inside the opening, but the trial failed the 5 mm minimum depth criterion.
+The earlier tested grasp with -25° wrist roll proved more durable during the
+transport than the later near-perpendicular -40° calibration. Subsequent
+trials retained the key while realigning, but did not verify deeper insertion.
+Turning or unlocking the padlock is outside this phase.
+
+The local `contact_audio.py` monitor reuses the calibrated noise processor and
+continuous microphone recording. It evaluates 40 ms spectra with a 20 ms hop
+and reports time-stamped broadband/high-frequency excess candidates. The
+candidates indicate an acoustic transient; they need not be lock contact or an
+insertion click. A controlled-waveform offline smoke test processed 650 hops
+with a median processing time of 0.054 ms per block. The wrist-only Astra pickup
+run averaged 2.68 s of API response time per decision. These are processing
+measurements with different roles, not a measurement of physical microphone
+latency or an audio-model API comparison.
+
+An optional real microphone during simulation can be enabled with
+`--audio-noise-profile <calibrated.npz> --microphone-device <index>`. Ambient
+sounds are labelled as such: MuJoCo does not generate the corresponding
+contact sound. To use the detector on hardware, first record idle and
+no-contact movements with the actual robot, the chosen microphone and the
+motion-conditioned calibration workflow in `../README.md`. The hardware
+runner's `--audio-noise-profile` option starts the continuous recording and
+matched noise detector. During a fine downward move near the lock, a new
+acoustic candidate can cancel the active RUA job, obtain a holding sample and
+require Astra to reassess from a new observation. The cancellation path has
+been checked with a mocked RUA job, but the microphone/robot response needs
+physical validation. A local threshold crossing alone never establishes
+successful insertion.
+
+For a later supervised hardware insertion trial, `hardware_pickup.py` also
+accepts `--approach-lock --insert-key` and the optional calibrated audio
+profile. The hardware driver uses the real wrist feed and RUA pose previews,
+with a narrow approach-step limit and measured encoder tracking checks. Confirm
+the actual slot dimensions, jaw/force settings, camera calibration and held-key
+protrusion before enabling execution. The final operator-confirmation status
+contains measured retention feedback and an estimated depth; it is not a
+verified physical insertion measurement.
+
 ## Regenerate the key geometry
 
 `generate_key_assets.py` produces the two checked-in MJCF mesh and geometry
