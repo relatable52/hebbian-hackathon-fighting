@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from controller.observations import CubeState, Observer
 
@@ -65,3 +65,19 @@ class FeedbackTests(unittest.IsolatedAsyncioTestCase):
             arm = SimpleNamespace(state=AsyncMock())
             with self.assertRaisesRegex(RuntimeError, "Restart just sim"):
                 await Observer(arm, path).read()
+
+    async def test_begin_skill_waits_for_matching_feedback(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            observer = Observer(AsyncMock(), path)
+            previous = SimpleNamespace(cube=SimpleNamespace(skill_id="previous"))
+            current = SimpleNamespace(cube=SimpleNamespace(skill_id="new"))
+            observer.read = AsyncMock(side_effect=[previous, current])
+            with patch(
+                "controller.observations.uuid.uuid4",
+                return_value=SimpleNamespace(hex="new"),
+            ):
+                obs = await observer.begin_skill()
+            self.assertEqual((path / "skill-request").read_text(), "new")
+            self.assertIs(obs, current)
+            self.assertEqual(observer.skill_id, "new")

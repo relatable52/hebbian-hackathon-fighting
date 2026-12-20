@@ -3,7 +3,7 @@
 import mujoco
 import mujoco.viewer
 from so101_model import So101MujocoModelPin, prepare_so101_mujoco_model
-from workbench import TIMESTEP, environment
+from workbench import TIMESTEP, apply_tape, environment
 
 
 def build_scene(config=None):
@@ -14,6 +14,7 @@ def build_scene(config=None):
     scene.option = arm.option
     scene.worldbody.add_frame().attach_body(arm.worldbody.first_body(), "arm_", "")
     model = scene.compile()
+    apply_tape(model)
     model.opt.timestep = TIMESTEP
     data = mujoco.MjData(model)
 

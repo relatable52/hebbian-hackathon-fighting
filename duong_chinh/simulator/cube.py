@@ -3,6 +3,7 @@
 import argparse
 import copy
 import math
+import os
 import threading
 import time
 from pathlib import Path
@@ -45,6 +46,37 @@ def fixture(root, world):
         box([x * 0.030, 0, 0.0025], [0.001, 0.015, 0.0025])
         box([0, x * 0.030, 0.0025], [0.015, 0.001, 0.0025])
         for y in (-1, 1):
+            if os.getenv("ROUNDED_FIXTURE") == "1":
+                # STL section at y=21 mm: 29 mm inner wall, R2 at z=20 mm,
+                # followed by a flared lip reaching x=33 mm at z=24 mm.
+                for order in ((0, 1, 2), (1, 0, 2)):
+
+                    def oriented(values, order=order):
+                        return [values[i] for i in order]
+
+                    box(
+                        oriented([x * 0.032, y * 0.022, 0.010]),
+                        oriented([0.003, 0.007, 0.010]),
+                    )
+                    box(
+                        oriented([x * 0.034, y * 0.0225, 0.0225]),
+                        oriented([0.001, 0.0045, 0.0025]),
+                    )
+                    ends = [
+                        v
+                        for t in (0.017, 0.027)
+                        for v in oriented([x * 0.031, y * t, 0.020])
+                    ]
+                    ET.SubElement(
+                        world,
+                        "geom",
+                        type="capsule",
+                        size=".002",
+                        fromto=" ".join(map(str, ends)),
+                        rgba="0 0 0 0",
+                        group="3",
+                    )
+                continue
             box([x * 0.030, y * 0.022, 0.012], [0.001, 0.007, 0.012])
             box([x * 0.022, y * 0.030, 0.012], [0.007, 0.001, 0.012])
 

@@ -1,8 +1,33 @@
 """Check the actual workbench scene without opening a window or starting RUA."""
 
+import os
+from unittest.mock import patch
+
 import mujoco as mj
 import numpy as np
+from reach import Study
 from run import build_scene
+from workbench import apply_tape
+
+
+def check_tape() -> None:
+    study = Study()
+    expected = study.m.geom_friction.copy()
+    expected[study.fingers, 0] = 2
+    with patch.dict(os.environ, FINGER_FRICTION="2"):
+        apply_tape(study.m)
+    np.testing.assert_array_equal(study.m.geom_friction, expected)
+    offset, grip = study.fit(0.138, whole=True)
+    # Slight overlap creates contact pairs without stepping the live simulator.
+    study.place(0.138, offset - 0.0002, grip - 0.015)
+    for finger in study.fingers:
+        contacts = [
+            c
+            for c in study.d.contact
+            if finger in c.geom and any(g in study.top + study.lower for g in c.geom)
+        ]
+        assert contacts and all(np.all(c.friction[:2] == 2) for c in contacts)
+    print("PASS: both finger contacts use the tape coefficient.")
 
 
 def main() -> None:
@@ -38,3 +63,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+    check_tape()

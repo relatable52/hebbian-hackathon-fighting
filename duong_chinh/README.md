@@ -171,7 +171,7 @@ and current load-bearing finger contacts. Position is in metres and the
 core quaternion uses w,x,y,z order. Each contact reports its normal force
 in newtons. A finger can have multiple contact points. The `lower` and
 `shift` fields are peak lower-piece yaw in degrees and peak core movement
-in millimetres since simulator startup. The two sources are sampled
+in millimetres since the latest skill began. The two sources are sampled
 independently. The reader requires samples younger than 500 ms and less
 than 250 ms apart.
 
@@ -185,35 +185,241 @@ orientation in the world. It rotates the wrist offset with the grasp and
 checks fingertip gaps on a private model. Only the simulator uses the
 initial angle argument. The no-turn test allows up to 2° of change from
 the angle observed at command start, less than 3° lower-piece yaw and less than
-2 mm core movement. The original `just turn` routine still requires an aligned, solved cube.
+2 mm core movement.
 
-### Turn the top layer through RUA
+### Adaptive top-layer turn
 
-Run these commands in order in three terminals from `duong_chinh/`.
-Use a fresh simulation with the default fixture (220 mm forward, zero yaw),
-a solved cube and the folded arm.
+Use three terminals in `duong_chinh/` and the default fixture. For example,
+start `just server`, then `just sim 45`, then `just turn 90`. Allow about
+45 seconds for the complete cycle including folding the arm.
 
-1. `just server`
-2. `just sim` (or `just sim-headless`)
-3. `just turn`
+| Initial simulation | Command | Intended motion |
+| --- | --- | --- |
+| `just sim` | `just turn` | From 0° to +90° |
+| `just sim 45` | `just turn 90` | Finish a positive half-completed turn |
+| `just sim -45` | `just turn -90` | Finish a negative half-completed turn |
+| `just sim 45` | `just turn 0` | Undo a partial turn |
 
-The [SDK routine](simulator/turn.py) swings the folded arm away from
-the cube before raising it. It approaches from above, closes the fingers
-and follows coordinated joint waypoints at 10° intervals. After the turn,
-it opens the fingers, retracts and folds to the side before returning.
-Allow about 45 seconds. The older `just test-motion` example lifts directly
-through the cube workspace and can hit the cube. Skip it for this setup.
+The argument is the absolute top angle in degrees relative to the lower
+layers. Targets range from −90° to +90° with at most one quarter-turn per
+command. The [turn controller](controller/turn.py) checks both fingers,
+measures the remaining angle after gripping, and sends coordinated joint
+waypoints at intervals of at most 10°. It allows one slower correction for
+a residual over 5° and up to 12° while both fingers still touch the top.
+If already within 5° the command exits without moving the arm. A held
+grasp then still needs `just release`.
 
-[Simulator feedback](simulator/feedback.py) samples contacts and poses at
-RUA step boundaries and publishes `cube-state.json` in the work directory.
-The final report requires all nine pieces within 5° of +90° relative to
-the lower layers, peak lower yaw below 3°, core displacement below 2 mm,
-no MuJoCo warnings, both fingertips observed on the top layer and no
-observed robot contacts with the lower pieces or holder. Peak values and
-contacts cover the simulator lifetime. Restart both processes for a new trial.
+After release and folding, all nine top pieces must be within 5° of the
+target. Peak lower yaw must stay below 3°, core displacement below 2 mm,
+with no physics warnings or observed arm contacts with the lower pieces
+or fixture. Use `just turn-baseline` for the [original trajectory](simulator/turn.py)
+from a solved cube. Avoid `just test-motion` near the fixture because its
+direct lift can hit the cube.
+
+### Whole-cube grasp and short lift
+
+Start fresh with `just server` and `just sim` at 0°. Run `just check-body`
+for a complete grasp, short lift, reseat, release and return. To inspect
+a seated hold instead, run `just grasp-body`, then `just observe` and
+`just release-body`. Use the body-specific release for this deeper pose.
+
+The optional direction selects which pair of faces the fingers pinch.
+The wrist still descends vertically. Use the same direction for acquisition
+and release, for example `just grasp-body y` followed by `just release-body y`.
+
+| Short lift test | Fixed jaw | Moving jaw |
+| --- | --- | --- |
+| `just check-body x` (default) | −X | +X |
+| `just check-body y` | −Y | +Y |
+| `just check-body y-` | +Y | −Y |
+
+The `x` and `y` trials passed the short lift check. Treat `y-` as experimental.
+It held both contacts and raised the cube about 6.3 mm, but the cube still
+touched the fixture, so `just check-body y-` reported failure after reseating.
+
+Reversing X would require about −178° of wrist roll at the default fixture.
+The wrist range is approximately −157° to +163°, so this pose is unavailable.
+
+The [body routine](controller/body.py) requires load on both fingers with
+the fixed finger below the top seam. The moving finger braces the upper
+edge. The 8 mm wrist lift includes a lateral correction toward the moving
+jaw of 3 mm for `x`, 0.5 mm for `y` and zero for `y-`.
+Across five fresh samples the cube must rise at least
+2 mm and lose all contact with the holder while maintaining the grasp.
+The cube remains inside the wall height during this test. Transport and
+reorientation require further testing.
+
+The simulator records contacts and peak displacements for each skill.
+The controller requests a fresh baseline through `skill-request` and waits
+for the matching `skill_id` in `cube-state.json` in the work directory.
+This keeps a previous body grasp from failing the next top-turn check.
 
 Stop the server with Ctrl+C to disconnect the simulator. Closing the viewer
 first triggers a controller disconnect. Restart the server before reconnecting.
+
+### Experimental full lift
+
+Start a fresh server and simulator at 0° for each trial. Run `just lift-body x`
+or `just lift-body y`. After the short lift check, the controller commands
+a total wrist rise of 40 mm. For three simulation seconds it samples finger
+load, fixture contact, layer alignment and the lowest cubelet bounding box
+relative to the fixture rim. Positive clearance means the entire cube is above it.
+
+Both directions cleared the rim in the initial trials. Clearance fell from
+8.5 to 6.3 mm for X and from 10.5 to 9.0 mm for Y. **Reseating failed in
+both trials.** The cube tilted and remained in contact with a finger after
+opening. The controller checks for residual contact and center error over
+2 mm before retracting. Restart both processes after a failed reseat.
+
+### Drop experiments
+
+Run `just check-drops` offline for free drops from rest. Each row reports
+pass/fail for −1, 0 and +1 mm X offsets, in that order. Height is the gap
+between the lowest cubelet bounding box and the rim. Yaw and pitch are
+tested separately. After one simulated second the cube must be within
+2 mm of its seated center, with tilt below 2°, piece yaw below 3°, yaw
+spread below 2°, low residual velocity and no simulation warnings.
+
+The default contact model uses square-edged boxes. Try
+`ROUNDED_FIXTURE=1 just check-drops` to approximate the STL's rounded
+inner edges with 2 mm radius capsules and an outer lip. This is an
+experimental approximation. It omits part of the curved transition and
+does not model material flex. The rendered STL is unchanged.
+
+For a gripper release, start fresh with `just server` and `just sim`,
+then run `just drop-body x` or `just drop-body y`. This opens the gripper
+after the full lift and three-second hold. A failed seat stops the test.
+Restart both processes between trials. For rounded contacts, prefix both
+the simulator and controller commands with `ROUNDED_FIXTURE=1`.
+
+### Simulated finger tape
+
+Use three terminals in this directory, starting with a fresh server for each trial.
+
+```sh
+just server
+ROUNDED_FIXTURE=1 just sim-tape
+ROUNDED_FIXTURE=1 just spin-body y
+```
+
+Use `spin-body x` for the opposite turn. The default tape experiment sets
+sliding friction on both finger meshes to 2.0. Use `just sim-tape 1.5`
+to try another value, or `just sim` for the stock 1.0. For headless
+runs use `ROUNDED_FIXTURE=1 FINGER_FRICTION=2 just sim-headless`.
+The simulator reads this setting at startup. Check `finger_friction`
+in `just observe`. The override covers each entire finger mesh and leaves
+the cube, fixture, grip command and other friction parameters unchanged.
+It does not model tape thickness or compliance. The coefficient is an
+experiment and has not been calibrated against a physical tape.
+
+Before release correction, one rounded-fixture trial per axis at 2.0 friction held the cube
+through the spin. X reached +89.98° with 5.84 mm clearance and Y reached
+−90.29° with 7.48 mm clearance. Both failed the subsequent reseat check.
+
+### Reseat after a clockwise quarter-turn
+
+Run these in three terminals from this directory with a fresh, aligned cube.
+
+```sh
+just server
+ROUNDED_FIXTURE=1 just sim-tape 2.1
+ROUNDED_FIXTURE=1 just spin-body y
+```
+
+The Y grasp lifts the
+cube and turns it −90° around the vertical axis. The same face stays up.
+The controller measures the cube center after the spin and computes a
+small joint correction there using the arm Jacobian. The requested
+correction is +3 mm in X, +1 mm in Y and −3° pitch. These offsets were
+tuned in simulation for this grasp, the rounded rim and taped fingers.
+
+The cube can slip into the fixture during the correction, before the
+gripper opens. The controller checks for fixture support or a retained
+grasp before opening. It checks seating after release and again after
+folding the arm. A pass requires fixture support, no finger contact,
+center error at most 2 mm, tilt at most 2°, yaw error below 3° and
+aligned cubelets. A cube perched on the rim fails even if its yaw is
+correct. Restart both processes before repeating a trial.
+
+In four headless trials at friction 2.1, three completed the full cycle.
+Final yaw ranged from −90.15° to −89.55° with center error below 0.22 mm
+in the successful trials. One trial caught on the rim with 11.4 mm center
+error. These are simulation observations from a small sample.
+
+### Experimental whole-cube spin and drop
+
+Use a fresh `just server` and `ROUNDED_FIXTURE=1 just sim-tape` at 0°.
+Run `ROUNDED_FIXTURE=1 just spin-body y` for −90° or
+`ROUNDED_FIXTURE=1 just spin-body x` for +90°. This spins all layers
+together around vertical, keeping the same top face. The arm follows
+ten joint targets to compensate for the offset wrist. The turn starts
+after confirming full clearance and replaces the stationary hold.
+
+The controller checks the grasp, rim clearance, body yaw and relative
+layer angles at the end of the motion. It only commands a drop after
+that check passes. A slipping cube can fall during the turn itself.
+Restart the simulation after any failed spin or reseat. Use a fresh
+trial for other skills, which assume the original cube orientation.
+
+Initial rounded-fixture trials lost the grasp before commanded release.
+With joint speed limits of 0.65 and 1.05 rad/s, X ended near +78° and
+Y near −90°. Neither seated. The recipe keeps the lower speed limit.
+
+### Loaded side-face experiments
+
+Start a fresh `just server` and `ROUNDED_FIXTURE=1 just sim-tape` for each
+trial. Choose one controller command from the table. The axis argument
+selects the initial grasp. The wrist flexes outward about an axis close
+to world Y. A preceding spin changes which cube face points upward.
+This sequence includes yaw, so it cannot reproduce a pure world-X rotation.
+
+| Controller command | Initial yaw motion | Intended upper face |
+| --- | --- | --- |
+| `ROUNDED_FIXTURE=1 just flex-body x` | None | +X |
+| `ROUNDED_FIXTURE=1 just flex-body y` | None | +X |
+| `ROUNDED_FIXTURE=1 just spin-flex x` | +90° | −Y |
+| `ROUNDED_FIXTURE=1 just spin-flex y` | −90° | +Y |
+
+The default test stops every 15° up to 90°. Prefix the controller command
+with `FLEX_CONTINUOUS=1` to request one uninterrupted flex instead.
+At each stop, the controller checks both fingers, rim clearance, cube
+center drift in the fixed finger frame (10 mm limit) and maximum cubelet
+rotation relative to the core (5° limit). It samples the final hold for
+one simulation second and checks that the requested face ends within 10°
+of vertical. These trials can drop the cube during motion. The hold check ends when the controller exits. The arm can move as the session closes. Trials end
+without attempting release or reseating. Restart after each run.
+
+The successful sequence was `ROUNDED_FIXTURE=1 FLEX_CONTINUOUS=1 just flex-body x`.
+Both trials held +X up for one second with 4.2° final error and about
+2.4 mm center drift. Both stepped trials lost the cube, as did continuous
+Y grasp and all four spin-then-flex trials. These results use simulated
+finger friction 2.0 and the rounded fixture.
+
+### Phase 3d.4 — Wrist reorientation feasibility
+
+Run `just check-reorientation` offline. The [study](simulator/reorient.py)
+starts with the cube raised 40 mm above its seated position and assumes a
+rigid grasp. It samples each wrist joint separately at 1° intervals, checks
+joint limits and MuJoCo contacts, and reports the cube center and clearance
+above the fixture rim. The default seated center is (220, 0, 30.5) mm.
+This skips the lift itself and cannot predict slip, grip force or layer motion.
+
+| Motion from the raised pose | X grasp | Y grasp |
+| --- | --- | --- |
+| Wrist roll | ±90° possible | −90° possible, +62° limit at 1° resolution |
+| Wrist flex toward the base | +4° | +3° |
+| Wrist flex outward by 90° | +X up within 0.26° | +X up within 7.06° |
+
+Roll leaves the top face up and moves the center because the grasp is
+off-axis. Both grasps share the arm's wrist flex axis. Changing the jaw
+direction alone does not select a different face to bring up.
+
+After outward flex, the horizontal tool cannot return the cube center to
+the default seat at the same wrist roll. Both elbow branches exceed joint
+limits even before checking finger clearance or face alignment. The study
+verifies each calculated endpoint by forward kinematics. A useful next
+experiment is an outboard support where the arm can set down the turned
+cube and regrasp it from above. Its location and clearance still need testing.
 
 ## What the justfile does
 
@@ -227,7 +433,8 @@ The [justfile](justfile) runs commands in the shared RUA checkout. It uses
 | `just viewer` | Open the standalone interactive MuJoCo workbench. |
 | `just sim` | Connect the desktop workbench to RUA. |
 | `just sim-headless` | Connect without opening a window. |
-| `just turn` | Execute and measure one positive top-layer quarter-turn. |
+| `just turn 90` | Grasp and turn to the requested relative face angle. |
+| `just check-body [x/y/y-]` | Grasp, test support with a short lift and reseat the cube. |
 | `just check` | Resolve the configured controller and arm without starting devices or checking live feedback. |
 | `just server` | Run the local server in the foreground with remote cameras disabled. |
 
@@ -295,3 +502,219 @@ uv run python -m cube_vision solve-photos test_photos \
 
 See [vision/README.md](vision/README.md) for all CLI options (`--no-z-roll`,
 `--no-double-rot`, `roi.json`, `make-sample-photos`, and `solve-string`).
+
+### Phase 3d.5a — Table placement and overhead regrasp
+
+![MuJoCo sequence showing the cube tipping until the red face points up and the planned overhead regrasp](docs/table-handoff.png)
+
+Run the [offline search](simulator/table_reach.py) from this directory.
+No server is needed. The command uses the default fixture location.
+
+```sh
+ROUNDED_FIXTURE=1 FINGER_FRICTION=2 just check-table
+```
+
+The flat-placement sweep samples a 45° bearing from the shoulder pan axis
+and radii from 180 to 450 mm in 2 mm increments. It solves both elbow
+branches for a horizontal wrist. No sampled flat pose cleared the table
+with the existing gripper and camera mount. This result covers the three
+tested grasps and the specified approach direction.
+
+An alternative is to touch down on an edge, open the gripper and slide
+the fingers out as gravity rolls the cube onto its +X-up orientation.
+The search tries three grasps, three radial distances (245, 255 and
+265 mm) and three remaining tilt angles (30°, 35° and 40°). Fourteen
+of 27 candidates passed with the settings above, and 13 passed with
+`just check-table` using stock contacts. These counts describe different
+poses, not repeated attempts.
+
+The offline preview uses the X grasp and a 255 mm radius. Flex
+outward by 55° above the fixture, then swing toward the 45° bearing and
+lower until the cube touches the table with 35° of tilt remaining.
+Open to 0.95 radians and withdraw 64 mm along the tool with 1 mm of
+additional clearance. The nominal withdrawal speed is 20 mm/s.
+The two X candidates below passed with both contact models. Coordinates
+are world positions of the cube center in millimeters with tape enabled.
+
+| Radial coordinate | First table contact (X, Y, Z) | Settled center (X, Y, Z) |
+| --- | --- | --- |
+| 255 mm | 218.6, 180.8, 39.7 | 202.9, 165.0, 28.5 |
+| 265 mm | 225.7, 187.9, 39.7 | 209.9, 172.1, 28.5 |
+
+The study assumes an ideal rigid grasp from the raised pose through
+touchdown. During opening and withdrawal it prescribes arm joint motion
+while MuJoCo simulates the free cube. It checks settling, +X facing up,
+cubelet alignment, the empty arm's return to an overhead hover, and an
+open descent to a two-finger fit using the measured landing pose.
+Path checks are sampled. The powered route below accounts for slip during transport.
+
+### Phases 3d.5b and 3d.5c — table placement and return to the fixture
+
+Use a fresh simulation with the cube aligned in the default fixture.
+Run each command in a separate terminal from `duong_chinh`. Wait for
+the simulator to connect before starting the controller.
+
+```bash
+just server
+ROUNDED_FIXTURE=1 just sim-tape
+just place-table x
+```
+
+The [powered controller](controller/table.py) uses a 24° bearing and
+a 255 mm nominal radius. The cube rolls in the taped fingers under load,
+so the controller adjusts the shoulder, elbow and wrist targets and
+reduces elbow flex during withdrawal. This route is calibrated for
+friction 2 on both fingers and the rounded fixture.
+
+The controller grasps the whole cube along X, checks the lift, flexes
+the wrist and lowers the cube onto an edge. It checks for table support
+before opening the fingers. After withdrawal it checks that the red +X
+face points up, the cubelets are aligned and the cube rests on the table
+clear of the fixture and fingers. The folded arm can touch the tabletop
+at startup, so the controller checks for new arm contact from full lift
+through withdrawal.
+
+Allow up to 25 simulated seconds after withdrawal. The face and cubelet
+errors must stay within 3° and the center height within 1 mm of 28.5 mm
+for half a second. The final center must be within 25 mm of (256, 88) mm
+in the table plane. Look for `PASS: +X up on table`.
+This is the halfway point. Leave the controller running.
+
+The arm uses the measured center and heading to pick the cube back up.
+A 2.5 mm lateral grasp adjustment helps keep the cube level. The arm
+checks both fingers for contact, lifts, rotates back to the fixture
+heading and checks that the bottom clears the rim. It adjusts the wrist,
+opens the jaws above the fixture and moves the fixed finger clear.
+
+The final check requires fixture support, no finger or table contact
+with the cube, center error within 2 mm and face, heading and cubelet
+errors within 3°. It runs again after the arm folds. Look for
+`PASS: +X up in fixture, arm home`. If the cube catches on the rim,
+the controller reports failure. Restart both processes with an aligned
+cube before another attempt. This experiment covers one X reorientation.
+Wait for the final check before starting the next skill.
+
+For a looping preview of the **idealized 45° route** from 3d.5a, run
+`just preview-table` without a server. It starts at full lift and assumes
+a rigid grasp until touchdown. Use `just preview-table --headless` to
+check that trajectory once without opening a window.
+
+### Phase 3d.6a — observing the current top layer
+
+Restart the connected simulator after updating it. Run `just observe`
+to inspect `cube.top_face` and `cube.top_pieces`. The solved cube starts
+with +Z up. A successful `just place-table x` ends with +X up. The nine
+names come from the current cubelet positions, so a piece can join the
+top layer even when its name contains no `pZ`.
+
+The simulator reports an unknown face and null turn range when no face
+is within 40° of vertical or the layer cannot be resolved into nine
+pieces. It measures cubelet alignment relative to the nearest of the
+24 valid cube orientations. A completed quarter-turn can therefore be
+aligned even when the puzzle is scrambled.
+
+These observations use MuJoCo ground truth.
+
+### Phase 3d.6b — consecutive quarter-turns
+
+Restart the simulator and server once to load the new feedback code.
+Keep both running between successful commands. Start with the cube
+aligned in the default fixture. Run these commands in the controller
+terminal, waiting for each to finish.
+
+```bash
+just turn-ccw
+just turn-ccw
+just turn-cw
+just observe
+```
+
+Viewed from above, counterclockwise adds 90° and clockwise subtracts
+90°. From a solved cube the targets above are +90°, +180° and +90°.
+The controller chooses an equivalent wrist angle for each new grasp.
+It rounds the measured face angle to the nearest quarter-turn before
+adding the requested step. The face must start within 5° of alignment.
+Use `just turn 0` to straighten a partially turned face within the original
+absolute range. `just turn 90` still requests an absolute target.
+
+Each motion command gets a fresh history for contact and displacement
+checks. The cube pose, hinge angles, arm state and MuJoCo warnings persist.
+`just observe` reads the current measurements without resetting them.
+Stop on a failed check and inspect the cube before continuing.
+Run `just test-layers` for offline feedback and controller tests.
+
+With both finger friction coefficients set to 2, relative turns add
+1.6° to the first wrist stroke to compensate for measured shortfall.
+The final check still compares the released face against the requested
+quarter-turn. Absolute turns and stock fingers keep their original motion.
+
+In headless tests, consecutive relative turns passed, as did a clockwise
+turn after a successful table reorientation. The reverse order remains
+experimental. After a clockwise turn, the cube touched the fixture during
+the test lift for `just place-table x`. The controller stopped before the
+full lift. There is no automatic retry or sequence executor in this phase.
+
+### Recovering from a failed body lift
+
+Run `just observe` first. If the cube is seated, the fingers are clear
+and the arm has already folded, retry the original command directly.
+If a Y grasp stopped at `Clear fingers`, run `just release-body y` to
+retract and fold. Match the original grasp axis (`x`, `y` or `y-`).
+The default is `x`. Release only works at the matching grasp or
+alignment pose. It does not reset an arbitrary arm pose.
+
+Check the cube orientation before repeating a spin. If it already spun,
+repeating the command could turn it again. If the cube is caught, try `just reset-cube` first. If the
+arm is faulted or the pose is unknown, stop the server with Ctrl+C,
+wait for the simulator to disconnect, then restart `just server` and
+`ROUNDED_FIXTURE=1 just sim-tape` in separate terminals. This starts
+a fresh cube and discards earlier moves.
+
+### Manual cube reset
+
+After installing this change, restart the server and connected simulator
+once. Wait for any motion command to finish. In the controller terminal run
+`just reset-cube` to place the cube directly in the fixture. This preserves
+layer turns and snaps the whole cube to the nearest square orientation.
+Use `just reset-cube solved` to discard the scramble and restore +Z up.
+
+Both commands work with the connected viewer and headless simulator.
+They clear cube velocities and start a fresh measurement baseline. The
+arm stays where it is. If it blocks the destination, clear the fingers
+first. A partially turned layer that would intersect the fixture can also
+prevent a reset. Use solved mode only if losing those turns is acceptable.
+
+### Phase 4a — camera snapshots and top sticker colors
+
+Restart the connected simulator once to load camera snapshots. Use
+`just server` and `ROUNDED_FIXTURE=1 just sim-tape` in separate terminals.
+In the controller terminal, run `just look` before a move and again when
+the arm has stopped. It also works with `just sim-headless`.
+
+Each call creates a new `captures/<timestamp>/` directory and prints
+the path to `observation.json`. The JSON includes the capture time,
+simulation time, image names, status and a 3×3 `top_colors` array. Read
+the rows from top to bottom and each row from left to right as seen
+in `top.png`. The timestamp is the simulator sample time in Unix
+microseconds in the directory name and seconds in the JSON.
+
+| Image | Purpose |
+| --- | --- |
+| `top.png` | Fixed overhead view for reading the nine top stickers |
+| `corner.png` | Inspect the fixture, tilt and two adjacent faces |
+| `overview.png` | Locate the arm and a displaced cube on the workbench |
+| `wrist.png` | View through the SO-101 camera, which can crop the cube |
+
+The simulator publishes joint positions with its regular feedback.
+A separate process renders the four 640×480 RGB images from one
+snapshot. It sends no robot commands. Only overhead pixels are used
+for sticker classification. Calibration assumes the current fixture,
+camera and simulated lighting. If seams or colors are unclear the
+reader returns `status: unclear` and `top_colors: null`. Inspect the
+images before continuing. The reader can miss occlusions or misclassify
+colors outside its calibration.
+
+A uniform top can look identical after a quarter-turn. Check the
+adjacent rows in the corner view and the controller result as well.
+This phase does not automatically verify moves or reconstruct hidden
+faces. Run `just test-vision` for the offline rendering tests.

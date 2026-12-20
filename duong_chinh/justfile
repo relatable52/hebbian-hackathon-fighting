@@ -94,10 +94,73 @@ turn target="90":
     cd ../rua && PYTHONPATH=../duong_chinh:../duong_chinh/simulator:examples/mujoco_sim uv run --locked python -m controller turn "{{work}}" --target="{{target}}"
 
 # Grasp across the middle and upper rows of an aligned cube
-grasp-body: (_controller "grasp-body")
+grasp-body axis="x": (_body "grasp-body" axis)
 
 # Open and withdraw from the body grasp
-release-body: (_controller "release-body")
+release-body axis="x": (_body "release-body" axis)
 
 # Test a small lift, reseat, release and return
-check-body: (_controller "check-body")
+check-body axis="x": (_body "check-body" axis)
+
+_body action axis:
+    cd ../rua && PYTHONPATH=../duong_chinh:../duong_chinh/simulator:examples/mujoco_sim uv run --locked python -m controller {{action}} "{{work}}" --axis="{{axis}}"
+
+# Investigate raised wrist rotations offline with an ideal rigid grasp
+check-reorientation:
+    cd ../rua && PYTHONPATH=examples/mujoco_sim uv run --locked python ../duong_chinh/simulator/reorient.py
+
+# Lift 40 mm, verify three seconds of clearance, then reseat
+lift-body axis="x": (_body "lift-body" axis)
+
+# Release above the rim after the full lift and hold
+drop-body axis="x": (_body "drop-body" axis)
+
+# Sweep passive drop heights and misalignment without a running server
+check-drops:
+    cd ../rua && PYTHONPATH=examples/mujoco_sim uv run --locked python ../duong_chinh/simulator/drop.py
+
+# Spin the lifted cube 90 degrees about vertical and drop into the fixture
+spin-body axis="x": (_body "spin-body" axis)
+
+# Start the connected viewer with simulated high-friction finger tape
+sim-tape friction="2":
+    FINGER_FRICTION="{{friction}}" just sim
+
+# Test loaded wrist flex in 15 degree steps
+flex-body axis="x": (_body "flex-body" axis)
+
+# Spin around vertical before testing loaded wrist flex
+spin-flex axis="x": (_body "spin-flex" axis)
+
+# Search table placements and vertical regrasp paths offline
+check-table:
+    cd ../rua && PYTHONPATH=examples/mujoco_sim uv run --locked python ../duong_chinh/simulator/table_reach.py
+
+# Loop the table handoff preview offline, or check it once with --headless
+preview-table *args:
+    cd ../rua && ROUNDED_FIXTURE=1 FINGER_FRICTION=2 PYTHONPATH=examples/mujoco_sim uv run --locked python ../duong_chinh/simulator/preview_table.py {{args}}
+
+# Roll the cube onto +X up on the table, regrasp and return it to the fixture
+place-table axis="x": (_body "place-table" axis)
+
+# Check layer detection and controller decisions without a running server
+test-layers:
+    cd ../rua && PYTHONPATH=../duong_chinh:../duong_chinh/simulator:examples/mujoco_sim uv run --locked python -m unittest test_layers controller.test_observations controller.test_skills controller.test_table
+
+# Turn the current top one quarter clockwise as viewed from above
+turn-cw: (_controller "turn-cw")
+
+# Turn the current top one quarter counterclockwise as viewed from above
+turn-ccw: (_controller "turn-ccw")
+
+# Put the simulated cube back in the fixture, optionally restoring a solved puzzle
+reset-cube mode="keep":
+    cd ../rua && uv run --locked python ../duong_chinh/simulator/reset_cube.py "{{work}}" "{{mode}}"
+
+# Capture four synchronized RGB views and read the top nine sticker colors
+look:
+    cd ../rua && PYTHONPATH=examples/mujoco_sim MUJOCO_GL=egl uv run --locked python ../duong_chinh/simulator/vision.py "{{work}}" "{{justfile_directory()}}/captures"
+
+# Check the RGB sticker reader against rendered scenes without a server
+test-vision:
+    cd ../rua && PYTHONPATH=../duong_chinh/simulator:examples/mujoco_sim MUJOCO_GL=egl uv run --locked python -m unittest test_vision

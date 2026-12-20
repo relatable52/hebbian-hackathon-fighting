@@ -14,7 +14,7 @@ from feedback import Feedback
 from scene import build_scene, command_delay_seconds, scene_name
 from settings import MujocoSettings
 from sim_plant import PlantArm, serve_plants
-from workbench import TIMESTEP, environment
+from workbench import TIMESTEP, apply_tape, environment
 
 
 class ViewerClosed(Exception):
@@ -26,6 +26,7 @@ def run(directory: Path, headless: bool, top_angle: float = 0) -> None:
     with environment() as path:
         settings = MujocoSettings(environment=path, timestep_seconds=TIMESTEP)
         model, data = build_scene(configs, settings)
+    apply_tape(model)
     # Seed a partially turned face once, before connecting. The live cube
     # remains passive and only physical forces can move it thereafter.
     if not -90 <= top_angle <= 90:

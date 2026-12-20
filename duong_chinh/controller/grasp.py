@@ -101,6 +101,7 @@ def check_cube(obs: Observation, start_angle: float) -> None:
         or cube.unwanted
         or cube.lower >= 3
         or cube.shift >= 2
+        or cube.turn is None
         or max(abs(t - start_angle) for t in cube.turn) > 2
     ):
         raise RuntimeError(f"Cube outside no-turn limits: {cube}")

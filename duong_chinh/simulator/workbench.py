@@ -1,12 +1,14 @@
 """Compose one MJCF scene for the interactive and RUA-driven workbenches."""
 
 import math
+import os
 import tomllib
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 
+import mujoco as mj
 from cube import HERE, fixture, passive_cube
 
 TIMESTEP = 0.001
@@ -60,3 +62,24 @@ def environment(config=None):
         path = Path(tmp) / "workbench.xml"
         ET.ElementTree(root).write(path, encoding="utf-8")
         yield path
+
+
+def finger_meshes(model: mj.MjModel) -> dict[int, str]:
+    return {
+        i: model.mesh(mesh).name
+        for i, mesh in enumerate(model.geom_dataid)
+        if model.geom_type[i] == mj.mjtGeom.mjGEOM_MESH
+        and model.mesh(mesh).name in {"arm_fixed_finger", "arm_moving_finger"}
+    }
+
+
+def apply_tape(model: mj.MjModel) -> None:
+    """Override sliding friction on both finger meshes only, when requested."""
+    if "FINGER_FRICTION" in os.environ:
+        friction = float(os.environ["FINGER_FRICTION"])
+        if not math.isfinite(friction) or friction < 1:
+            raise SystemExit("FINGER_FRICTION must be finite and at least 1")
+        fingers = finger_meshes(model)
+        if len(set(fingers.values())) != 2:
+            raise RuntimeError("Expected both finger meshes")
+        model.geom_friction[list(fingers), 0] = friction
