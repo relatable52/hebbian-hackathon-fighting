@@ -2,8 +2,10 @@
 """Locate a single overhanging key in a stationary camera image. No motor access."""
 
 import argparse
+import base64
 import json
 import math
+import sys
 from pathlib import Path
 
 import cv2 as cv
@@ -86,6 +88,26 @@ def detect(image, roi=None):
         if any(np.linalg.norm(other[p] - fit[p]) > 0.10 * fit["length"] for p in ("head", "tip")):
             raise ValueError("Ambiguous key outlines. Narrow the search rectangle or retake the photo.")
     return fit, contour
+
+
+def detect_simulated(image):
+    """Separate the teal test key from the grey support even at the neck."""
+    b, g, r = cv.split(image.astype(np.int16))
+    mask = ((b-r > 32) & (g-r > 32)).astype(np.uint8)
+    candidates = []
+    for c in cv.findContours(mask, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_NONE)[0]:
+        if cv.contourArea(c) < 500:
+            continue
+        x, y, w, h = cv.boundingRect(c)
+        if min(x, y, image.shape[1]-x-w, image.shape[0]-y-h) < 2:
+            raise ValueError("Clipped key.")
+        contour = c[:, 0, :].astype(float)
+        fit = key_geometry(contour)
+        if fit is not None:
+            candidates.append((fit, contour))
+    if len(candidates) != 1:
+        raise ValueError("Expected one complete teal simulation key.")
+    return candidates[0]
 
 
 def detect_wrist(image):
@@ -217,11 +239,30 @@ def diagnostic(image, contour, fit, path, grasp):
         raise ValueError(f"Could not write {path}.")
 
 
+def wrist_worker():
+    """Process one in-memory JPEG per line for the RUA Python environment."""
+    print("READY", flush=True)
+    for line in sys.stdin.buffer:
+        try:
+            encoded = np.frombuffer(base64.b64decode(line.strip(), validate=True), np.uint8)
+            image = cv.imdecode(encoded, cv.IMREAD_COLOR)
+            if image is None or image.shape[:2] != (240, 320):
+                raise ValueError("Expected one 320 by 240 wrist frame.")
+            fit = describe(detect_wrist(image)[0])
+            result = dict(head=fit["head"], width=fit["head_width"], length=fit["length"],
+                          angle=fit["head_to_tip_deg"], image_size=[320, 240])
+        except (cv.error, ValueError) as exc:
+            result = {"error": str(exc)}
+        print(json.dumps(result, allow_nan=False), flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("--grasp", choices=["faces", "edges"], default="faces")
-    parser.add_argument("--wrist-grey", action="store_true",
+    detectors = parser.add_mutually_exclusive_group()
+    detectors.add_argument("--sim-teal", action="store_true", help="Teal MuJoCo test key only")
+    detectors.add_argument("--wrist-grey", action="store_true",
                         help="Pixel check for a grey key pointing right on the blue stand")
     parser.add_argument("--roi", type=int, nargs=4, metavar=("X", "Y", "WIDTH", "HEIGHT"))
     parser.add_argument("--plane", type=Path, help="Calibration JSON for this exact wrist view and key height")
@@ -233,7 +274,12 @@ def main():
     try:
         if args.wrist_grey and (args.roi or args.plane or args.grasp != "faces"):
             parser.error("--wrist-grey supports full-frame face pinch diagnostics in pixels only.")
-        fit, contour = detect_wrist(image) if args.wrist_grey else detect(image, args.roi)
+        if args.sim_teal:
+            if args.roi:
+                parser.error("--sim-teal uses the full simulated frame.")
+            fit, contour = detect_simulated(image)
+        else:
+            fit, contour = detect_wrist(image) if args.wrist_grey else detect(image, args.roi)
         result = {"grasp": args.grasp, "image_px": describe(fit, args.grasp)}
         if args.overlay:
             if args.overlay.resolve() == args.image.resolve():
@@ -248,4 +294,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--wrist-worker"]:
+        wrist_worker()
+    else:
+        main()

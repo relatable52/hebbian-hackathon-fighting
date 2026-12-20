@@ -24,6 +24,7 @@ import numpy as np
 from mujoco_runtime import mujoco as mj
 from PIL import Image
 from so101_model import So101MujocoModelPin
+from key_servo import KeyServo
 
 # Example dimensions only. Everything in the physics scene uses metres.
 SUPPORT = 0.040
@@ -55,7 +56,7 @@ def add_pads(spec):
         pos=[-0.020977 + MOVING_SURFACE - half, -0.083283 + PAD_DEPTH, 0.017952], **pad)
 
 
-def scene(lateral_mm, angle_deg, grasp, padded):
+def scene(lateral_mm, angle_deg, grasp, padded, servo=False):
     model_path = So101MujocoModelPin.load().model_path
     if not model_path.is_file():
         raise RuntimeError("Run ./so101 --headless to prepare the pinned MuJoCo model.")
@@ -95,22 +96,24 @@ def scene(lateral_mm, angle_deg, grasp, padded):
             model.geom_rgba[i] = [0.92, 0.93, 0.97, 1]
     model.actuator("gripper").forcerange[:] *= 0.1
     data = mj.MjData(model)
-    data.qpos[:6] = OBSERVE[grasp]
+    observation = np.array(OBSERVE[grasp])
+    if servo:
+        observation[1] -= 0.04  # start about 11 mm above the last observation
+    data.qpos[:6] = observation
     mj.mj_forward(model, data)
-    data.ctrl[:] = OBSERVE[grasp] + data.qfrc_bias[:6] / model.actuator_gainprm[:, 0]
+    data.ctrl[:] = observation + data.qfrc_bias[:6] / model.actuator_gainprm[:, 0]
     mj.mj_step(model, data, nstep=400)
     mj.mj_forward(model, data)
     return model, data
 
 
-def observe(model, data, folder, overlay, width, grasp):
-    """Render once. Project five virtual reference marks on the known top plane."""
+def observe(model, data, renderer, folder, overlay, width, grasp, servo):
+    """Recompute the plane mapping from the current simulated wrist pose."""
     frame = folder / "wrist.png"
     plane = folder / "plane.json"
     height = width * 3 // 4
-    with mj.Renderer(model, height, width) as renderer:
-        renderer.update_scene(data, camera="wrist")
-        Image.fromarray(renderer.render()).save(frame)
+    renderer.update_scene(data, camera="wrist")
+    Image.fromarray(renderer.render()).save(frame)
     camera = data.cam("wrist")
     focal = height/2 / math.tan(math.radians(model.camera("wrist").fovy[0]) / 2)
 
@@ -127,12 +130,58 @@ def observe(model, data, folder, overlay, width, grasp):
     }))
     # The project simulator and system OpenCV use different Python versions.
     roi = [str(n*width//640) for n in (174, 10, 292, 256)]
+    detector = ["--sim-teal"] if servo else ["--roi", *roi]
     command = [os.getenv("VISION_PYTHON", "python3"), ROOT / "key_pose.py", frame,
-               "--roi", *roi, "--plane", plane, "--overlay", overlay, "--grasp", grasp]
-    result = subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True)
-    pose = json.loads(result.stdout)["base_mm"]
-    print("Wrist estimate (mm, degrees)", pose)
-    return pose
+               *detector, "--plane", plane, "--overlay", overlay, "--grasp", grasp]
+    result = subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True, timeout=5)
+    return json.loads(result.stdout)
+
+
+def align_wrist(model, data, capture, width, shift_mm, samples):
+    # Finite differences of the rendered head at the reference observation
+    # with +0.012 rad pan and +0.015 rad flex. Only valid around OBSERVE.
+    scale = width / 320
+    centre = (np.array([156., 99.6]) + 0.5) * scale - 0.5
+    servo = KeyServo(centre, np.array([[-338, 1], [12, -225]]) * scale, scale=scale)
+    while True:
+        frame = capture()
+        point = frame["image_px"]["head"]
+        pose = frame["base_mm"]
+        if not 28 < pose["head_width"] < 32 or not 66 < pose["length"] < 74:
+            raise ValueError("Unexpected key dimensions during alignment.")
+        # The desired image row shifts as the shoulder lowers the camera.
+        # Calibrated from the same simulated reference at -0.04 and 0 radians.
+        remaining = max(0., OBSERVE["faces"][1] - data.qpos[1])
+        adjusted = np.array(point) - [0., 123 * remaining * scale]
+        delta = servo.update(adjusted, data.time, data.time, can_finish=remaining < .001)
+        error = np.linalg.norm(centre-adjusted)
+        print(f"Wrist frame {servo.frames}  error {error:.2f} px  head {pose['head']} mm")
+        if delta is None:
+            print("WRIST_ALIGNED=1")
+            return pose
+        if servo.frames == 1 and shift_mm:
+            # External disturbance in the test scene, never an input to the controller.
+            data.qpos[model.jnt_qposadr[model.body("key").jntadr[0]] + 1] += shift_mm / 1000
+            mj.mj_forward(model, data)
+        start = data.qpos[:6].copy()
+        goal = start.copy()
+        goal[[0, 3]] += delta
+        goal[1] += min(remaining, .012)
+        if np.any(goal < model.jnt_range[:6, 0]) or np.any(goal > model.jnt_range[:6, 1]):
+            raise RuntimeError("Servo target outside joint limits.")
+        interval = 0.5 if error > 4*scale else 0.2
+        for i in range(round(interval / model.opt.timestep)):
+            u = min(i * model.opt.timestep / (interval * 0.65), 1.)
+            data.ctrl[:] = start + (goal-start) * u*u*(3-2*u)
+            data.ctrl[:5] += data.qfrc_bias[:5] / model.actuator_gainprm[:5, 0]
+            mj.mj_step(model, data)
+            for contact in data.contact:
+                pair = {model.geom(contact.geom1).name, model.geom(contact.geom2).name}
+                if "support" not in pair or not pair & {"blade", "tooth0", "tooth1", "tooth2"}:
+                    raise RuntimeError("Unexpected contact while aligning the wrist.")
+            if i % 40 == 0:
+                samples.append(("Visual alignment", data.qpos.copy(), 0))
+        mj.mj_forward(model, data)
 
 
 def solve(model, seed, target, rotation):
@@ -180,7 +229,7 @@ def face_target(data, head, blade, padded):
     return target, rotation
 
 
-def pick(model, data, pose, grasp, padded):
+def pick(model, data, pose, grasp, padded, samples=None):
     if not 28 < pose["head_width"] < 32 or not 66 < pose["length"] < 74:
         raise RuntimeError("Unexpected key dimensions for this simulation.")
     angle = math.radians(pose["head_to_tip_deg"])
@@ -194,7 +243,7 @@ def pick(model, data, pose, grasp, padded):
         target = head + closing * (pose["head_width"]/2000 - FIXED_SURFACE + 0.001)
         target[2] -= THICKNESS + 0.009
     previous = data.qpos[:6].copy()
-    samples = []
+    samples = [] if samples is None else samples
     names = [model.geom(i).name or (model.mesh(mesh).name if mesh >= 0 else f"geom {i}")
              for i, mesh in enumerate(model.geom_dataid)]
     pads = {"bottom_pad", "top_pad"} if padded else {"fixed_finger", "moving_finger"}
@@ -261,7 +310,7 @@ def pick(model, data, pose, grasp, padded):
 
 
 def video(path, model, data, samples, overlay, grasp):
-    """Replay measured simulator states next to the original wrist detection."""
+    """Replay measured simulator states next to the last wrist detection."""
     import imageio_ffmpeg
     from PIL import ImageDraw, ImageFont
 
@@ -279,7 +328,7 @@ def video(path, model, data, samples, overlay, grasp):
     draw.text((914, 88), "Flat-face pinch" if faces else "Edge pinch", "white", large)
     with Image.open(overlay) as wrist:
         background.paste(wrist.resize((340, 255)), (914, 165))
-    draw.text((914, 435), "Initial wrist detection", "#bed2e1", small)
+    draw.text((914, 435), "Last wrist detection", "#bed2e1", small)
     if faces:
         draw.text((914, 467), "Orange pads   /   4 mm each", "#ffab63", small)
     cam = mj.MjvCamera()
@@ -334,6 +383,9 @@ def main():
     parser.add_argument("--lateral-mm", type=float, default=0, help="Offset the simulated key in Y (±8 mm)")
     parser.add_argument("--angle-deg", type=float, default=0, help="Rotate the simulated key about its head (±10°)")
     parser.add_argument("--width", type=int, choices=[320, 640], default=320, help="Wrist frame width in pixels")
+    parser.add_argument("--servo", action="store_true", help="Use wrist feedback for face-pinch alignment")
+    parser.add_argument("--shift-mm", type=float, default=0,
+                        help="Move the simulated key sideways after the first servo frame")
     parser.add_argument("--overlay", type=Path, help="Save the simulated observation and detected grasp")
     parser.add_argument("--video", type=Path, help="Render the simulated lift to an MP4")
     args = parser.parse_args()
@@ -343,14 +395,28 @@ def main():
         parser.error("Rotation must be within ±10°.")
     if args.grasp == "edges" and args.bare:
         parser.error("--bare applies only to the face pinch.")
+    if args.servo and args.grasp != "faces":
+        parser.error("Use --servo with the face grasp.")
+    if args.shift_mm and (not args.servo or not -8 <= args.lateral_mm + args.shift_mm <= 8):
+        parser.error("Use --shift-mm with --servo and a final lateral offset within ±8 mm.")
     padded = args.grasp == "faces" and not args.bare
     print(f"Simulated grip: {args.grasp}, " + ("4 mm liner on each finger" if padded else "original fingers"))
-    model, data = scene(args.lateral_mm, args.angle_deg, args.grasp, padded)
+    model, data = scene(args.lateral_mm, args.angle_deg, args.grasp, padded, args.servo)
     with TemporaryDirectory() as directory:
         folder = Path(directory)
         overlay = args.overlay or folder / "overlay.png"
-        pose = observe(model, data, folder, overlay, args.width, args.grasp)
-        samples = pick(model, data, pose, args.grasp, padded)
+        samples = []
+
+        with mj.Renderer(model, args.width * 3 // 4, args.width) as renderer:
+            def capture():
+                return observe(model, data, renderer, folder, overlay, args.width, args.grasp, args.servo)
+
+            if args.servo:
+                pose = align_wrist(model, data, capture, args.width, args.shift_mm, samples)
+            else:
+                pose = capture()["base_mm"]
+        print("Wrist estimate (mm, degrees)", pose)
+        samples = pick(model, data, pose, args.grasp, padded, samples)
         if args.video:
             video(args.video, model, data, samples, overlay, args.grasp)
 
@@ -358,5 +424,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         sys.exit(str(error))
