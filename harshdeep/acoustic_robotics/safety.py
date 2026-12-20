@@ -1,13 +1,15 @@
 from .contracts import Action, Decision, Mode, Observation, Phase
 
 
+VISUAL_MOTION = {Action.MOVE, Action.OPEN_GRIPPER, Action.CLOSE_GRIPPER}
+
 ALLOWED_ACTIONS = {
-    Phase.READY: {Action.PICKUP},
-    Phase.PICKUP: {Action.APPROACH},
-    Phase.APPROACH: {Action.HANDOFF},
+    Phase.READY: {Action.PICKUP} | VISUAL_MOTION,
+    Phase.PICKUP: {Action.APPROACH} | VISUAL_MOTION,
+    Phase.APPROACH: {Action.HANDOFF} | VISUAL_MOTION,
     Phase.HANDOFF: {Action.LISTEN},
-    Phase.LISTEN: {Action.REASSESS},
-    Phase.REASSESS: {Action.VERIFY},
+    Phase.LISTEN: {Action.REASSESS, Action.LISTEN, Action.MOVE},
+    Phase.REASSESS: {Action.VERIFY, Action.REASSESS, Action.MOVE},
 }
 
 
@@ -36,6 +38,8 @@ class SafetyGate:
             raise SafetyError("No audio observation")
         if decision.action is not Action.ABORT and decision.action not in ALLOWED_ACTIONS.get(observation.phase, set()):
             raise SafetyError(f"Action {decision.action} not permitted in {observation.phase}")
+        if decision.action in VISUAL_MOTION and decision.confidence == "low":
+            raise SafetyError("Low-confidence movement proposal")
         self.actions += 1
 
     def stop(self):

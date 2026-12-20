@@ -1,4 +1,4 @@
-"""Mock policy only. No OpenAI client or network access."""
+"""Offline scripted policy and structured decision replay."""
 from .contracts import Action, Decision, Mode, Observation, Phase
 
 
@@ -33,3 +33,25 @@ class MockAgent:
         }
         action, reason = table[observation.phase]
         return Decision(action, reason, "scripted")
+
+
+class DecisionReplayAgent:
+    """Exercise the model response contract with saved JSON responses."""
+
+    def __init__(self, responses: list[dict]):
+        if not isinstance(responses, list) or not responses:
+            raise ValueError("Expected a nonempty array of decision objects")
+        self.responses = iter(responses)
+        self.mode = Mode.AV
+
+    def reset(self, mode: Mode) -> None:
+        self.mode = mode
+
+    def decide(self, observation: Observation) -> Decision:
+        if observation.mode is not self.mode:
+            raise ValueError("Model session modality mismatch")
+        try:
+            response = next(self.responses)
+        except StopIteration as error:
+            raise ValueError("Decision replay exhausted") from error
+        return Decision.from_payload(response, simulated=True)

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from .audio import AudioSource, rms_dbfs
 from .contracts import Action, Agent, Mode, Observation, Phase, RobotBackend
@@ -49,7 +49,8 @@ class Controller:
         self._started = time.monotonic()
         self.agent.reset(Mode.AV)
         self.trace.record("system", self.phase, "Offline trial initialized",
-                          "Mock agent and mock robot; no network or physical actuation")
+                          "Offline decision source and mock robot; no network or physical actuation",
+                          agent=type(agent).__name__)
 
     def abort(self, reason: str):
         last_phase = self.phase
@@ -77,9 +78,15 @@ class Controller:
             self.safety.validate(decision, observation, simulated=self.robot.simulated)
             if decision.action is Action.ABORT:
                 return self.abort(decision.rationale)
-            target = TRANSITIONS[decision.action]
-            self.trace.record("model", target, decision.action.value, decision.rationale,
-                              confidence=decision.confidence, simulated=decision.simulated)
+            target = TRANSITIONS.get(decision.action, self.phase)
+            details = decision.rationale
+            proposal = {}
+            if decision.target is not None:
+                details += " | " + decision.target.describe()
+                proposal["target"] = asdict(decision.target)
+            self.trace.record("model", target, decision.action.value, details,
+                              confidence=decision.confidence, simulated=decision.simulated,
+                              **proposal)
             if decision.action is Action.HANDOFF:
                 self.observations.handoff()
                 self.agent.reset(Mode.AUDIO)
@@ -94,7 +101,7 @@ class Controller:
                                   "Illustrative endpoint, not physical success", independent_mock=True)
                 return self.phase
             else:
-                result = self.robot.execute(decision.action)
+                result = self.robot.execute(decision.action, decision.target)
                 if not result.accepted or result.status != "mock_completed":
                     return self.abort("Execution rejected or incomplete")
                 self.trace.record("rua", target, result.status, result.detail, simulated=True)

@@ -1,0 +1,41 @@
+[
+  {
+    "action": "move_cartesian",
+    "target": {
+      "frame": "base_link",
+      "xyz_m": [0.2, 0.0, 0.15]
+    },
+    "confidence": "high",
+    "rationale": "Illustrative free-space target for the offline mock."
+  },
+  {
+    "action": "open_gripper",
+    "confidence": "high",
+    "rationale": "Illustrate a separate gripper command."
+  },
+  {
+    "action": "pickup_designated_key",
+    "confidence": "high",
+    "rationale": "Advance the illustrative pickup stage."
+  },
+  {
+    "action": "approach_fixture",
+    "confidence": "high",
+    "rationale": "Advance the illustrative approach stage."
+  },
+  {
+    "action": "handoff_audio_only",
+    "confidence": "high",
+    "rationale": "Switch to audio-only observations."
+  },
+  {
+    "action": "observe_audio",
+    "confidence": "medium",
+    "rationale": "Request another audio observation."
+  },
+  {
+    "action": "abort",
+    "confidence": "low",
+    "rationale": "Uncertain evidence in this illustrative response sequence. Stop and hold."
+  }
+]

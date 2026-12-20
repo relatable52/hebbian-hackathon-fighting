@@ -7,10 +7,11 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .agent import MockAgent
+from .agent import DecisionReplayAgent, MockAgent
 from .audio import ReplayAudio, SyntheticAudio, list_devices, record_microphone, rms_dbfs, wav_bytes
 from .controller import Controller, ObservationManager
 from .dataset import write_manifest
+from .benchmark import evaluation_key, score
 from .robot import MockRobot
 from .trace import Trace
 from .realtime import prepare_recordings, inspect_stream
@@ -21,7 +22,13 @@ ROOT = Path(__file__).resolve().parent.parent
 def demo(args):
     source = ReplayAudio([Path(x) for x in args.wav]) if args.wav else SyntheticAudio()
     trace = Trace(args.scenario)
-    runner = Controller(MockAgent(args.scenario), MockRobot(not args.fail_verification),
+    if args.decisions:
+        if args.decisions.resolve() == args.trace.resolve():
+            raise ValueError("Decision input and trace output must be different files")
+        agent = DecisionReplayAgent(json.loads(args.decisions.read_text(encoding="utf-8")))
+    else:
+        agent = MockAgent(args.scenario)
+    runner = Controller(agent, MockRobot(not args.fail_verification),
                         ObservationManager(source), trace, max_actions=args.max_actions)
     result = runner.run()
     trace.write(args.trace, result)
@@ -50,6 +57,7 @@ def main():
     d.add_argument("--scenario", choices=["success", "uncertain"], default="success")
     d.add_argument("--trace", type=Path, default=ROOT/"runs"/"trial.json")
     d.add_argument("--wav", nargs="+", help="Optional local PCM16 WAVs (still mock policy)")
+    d.add_argument("--decisions", type=Path, help="Replay a JSON array of structured model responses on the mock robot")
     d.add_argument("--fail-verification", action="store_true")
     d.add_argument("--max-actions", type=int, default=10)
     d.set_defaults(func=demo)
@@ -80,6 +88,20 @@ def main():
         print(json.dumps({k:v for k,v in summary.items() if k not in ("reference","heldout")}, indent=2))
         print(f"Manifest: {args.out.resolve()}")
     a.set_defaults(func=data)
+    b = sub.add_parser("benchmark", help="Prepare evaluator-only interval IDs or score held-out predictions")
+    b.add_argument("manifest", type=Path, help="Private dataset_split.json from dataset command")
+    b.add_argument("--predictions", type=Path, help="JSON array of interval_id, label, optional latency_ms")
+    b.add_argument("--out", type=Path, default=ROOT/"runs"/"benchmark.json")
+    def benchmark(args):
+        manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+        result = (score(manifest, json.loads(args.predictions.read_text(encoding="utf-8")))
+                  if args.predictions else {"evaluator_only": True, "heldout": evaluation_key(manifest)})
+        if args.out.resolve() in {args.manifest.resolve(), args.predictions.resolve() if args.predictions else None}:
+            raise ValueError("Output must differ from input files")
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf-8")
+        print(f"{'Score report' if args.predictions else 'Private evaluator key'}: {args.out.resolve()}")
+    b.set_defaults(func=benchmark)
     p = sub.add_parser("prepare-replay", help="Decode 18 original videos into local-only PCM WAVs")
     p.add_argument("--source", type=Path, required=True)
     p.add_argument("--out", type=Path, default=ROOT/"data"/"local"/"replay")

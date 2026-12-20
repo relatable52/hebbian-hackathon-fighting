@@ -1,5 +1,5 @@
 """Backend boundary. Hardware motion intentionally unavailable in this version."""
-from .contracts import Action, Execution
+from .contracts import Action, CartesianTarget, Execution
 
 
 class MockRobot:
@@ -8,16 +8,24 @@ class MockRobot:
     def __init__(self, verification_passes: bool = True):
         self.stopped = False
         self.history: list[Action] = []
+        self.targets: list[CartesianTarget] = []
         self.verification_passes = verification_passes
 
-    def execute(self, action: Action) -> Execution:
+    def execute(self, action: Action, target: CartesianTarget | None = None) -> Execution:
         if self.stopped:
             return Execution(False, "stopped", "Mock backend stopped")
         if action is Action.ABORT:
             self.stop()
             return Execution(True, "stopped", "Mock hold")
+        if action is Action.MOVE:
+            if target is None:
+                return Execution(False, "invalid_target", "Cartesian target required")
+            self.targets.append(target)
         self.history.append(action)
-        return Execution(True, "mock_completed", f"Illustrative {action.value}; no hardware command")
+        detail = f"Illustrative {action.value}; no hardware command"
+        if target is not None:
+            detail += " | " + target.describe()
+        return Execution(True, "mock_completed", detail)
 
     def verify(self) -> bool:
         return self.verification_passes and not self.stopped

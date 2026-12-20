@@ -32,6 +32,45 @@ node tests/test_trace_replay.cjs
 node tests/test_wav_dsp.cjs
 ```
 
+## Astra decision interface (offline)
+
+Astra proposes one next action per observation. A Cartesian movement response
+uses the same reference frame and units as Amit's simulator: `base_link`, +X
+forward, +Y left, +Z up, absolute XYZ in metres for `gripper_frame_link`.
+Optional `rpy_deg` specifies fixed-axis roll, pitch and yaw in degrees.
+
+```json
+{
+  "action": "move_cartesian",
+  "target": {"frame": "base_link", "xyz_m": [0.2, 0.0, 0.15]},
+  "confidence": "high",
+  "rationale": "Illustrative free-space target for the offline mock."
+}
+```
+
+`open_gripper` and `close_gripper` are separate actions. `observe_audio`,
+`reassess`, `verify_independently`, and `abort` require no movement target.
+The existing `pickup_designated_key`, `approach_fixture`, and
+`handoff_audio_only` actions mark stages in the offline sequence. The mock
+controller accepts repeated Cartesian proposals within allowed stages and
+captures another observation after each action. Once it switches to audio-only,
+the camera supplier is detached and the agent session is reset. The controller
+refuses low-confidence movement proposals and invalid or ambiguous targets.
+
+Exercise the structured response path using the included illustrative sequence:
+
+```powershell
+python -m acoustic_robotics demo --decisions examples/coordinate_decisions.json --trace runs/coordinate_trial.json
+```
+
+The trace includes each accepted target and the stated rationale. Load it in
+the browser viewer to inspect the proposals. Coordinates in the example are
+mock data. The trace is a response replay; actual Astra responses, IK and real
+robot movement require the model adapter and calibrated backend. In particular,
+the Cartesian script currently starts a fresh simulation per goal, and can
+approximate unreachable goals. A closed-loop hardware adapter needs a persistent
+robot connection and explicit acceptance checks against the original proposal.
+
 ## Replay the 18 original recordings (no lock or robot required)
 
 Install FFmpeg and ensure `ffmpeg` is available on PATH. From `harshdeep/`:
@@ -109,6 +148,43 @@ Source IDs 2, 15 and 17 are the initial reference clips. All other source IDs
 are held out for the initial offline benchmark. Labels are approximate, not
 ground-truth contact measurements. Reference summary is descriptive, not classifier
 thresholds. The recordings and split are not used by the scripted mock policy.
+
+### Offline benchmark scoring
+
+After generating `runs/dataset_split.json`, prepare the private evaluator key:
+
+```powershell
+python -m acoustic_robotics benchmark runs/dataset_split.json --out runs/evaluator_key.json
+```
+
+The key assigns `interval_0001` onward in held-out manifest order. Keep the
+manifest and key on the evaluator side: their paths contain labels. An inference
+adapter must read WAVs locally and pass only allowed audio and interval IDs to
+the model. This command does not run inference or create a model input bundle.
+Preserve the manifest order for every condition; IDs are local to that manifest.
+
+Save predictions as a JSON array, for example:
+
+```json
+[{"interval_id": "interval_0001", "label": "abstain", "latency_ms": 230}]
+```
+
+Labels are `no_contact`, `preinsertion_contact`, `insertion_transition`,
+`seated_manipulation`, `withdrawal`, `seated_idle`, or `abstain`.
+
+```powershell
+python -m acoustic_robotics benchmark runs/dataset_split.json --predictions runs/predictions.json --out runs/score.json
+```
+
+The report includes a confusion matrix, per-class precision/recall/F1, macro-F1
+over all six classes (zero for unsupported classes), coverage, abstention rate,
+accuracy over all intervals, accuracy over answered intervals, and optional
+caller-measured latency summaries. Missing predictions count as abstentions;
+duplicates, unknown IDs/labels, invalid latency, and reference-source leakage
+are rejected. Intervals have equal weight. These scores measure agreement with
+approximate offline labels, not physical seating or independent generalization.
+Keep separate prediction/report files for zero-shot, few-shot and audio + DSP.
+Finalize the protocol before inference; do not tune on held-out scores.
 
 ## Hardware and model integration gates (NOT implemented)
 
