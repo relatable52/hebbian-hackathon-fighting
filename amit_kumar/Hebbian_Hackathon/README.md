@@ -139,13 +139,118 @@ For a self-contained test on a disabled arm, add `--enable-and-return`.
 After a successfully tracked move it returns to the starting pose and turns
 off torque, following RUA's normal disable procedure. Keep the return path
 clear and the starting pose supported. Ctrl+C requests cancellation of an
-accepted job. The final position and orientation are estimated from RUA's
-measured joint feedback. A final error above 2 mm or 1° produces an error exit.
+accepted job. The script checks the tool pose from RUA's joint feedback at
+least 750 ms after completion. A position error above 2 mm or a requested
+orientation error above 1° produces an error exit.
+
+### Correct a steady Cartesian error
+
+If the arm is still holding a completed move and missed its target, check
+for contact, binding, cable tension or an unexpected load before continuing.
+Keep the workspace clear and supervise the arm. Use the **same target** and
+any original orientation arguments to preview a single correction.
+
+```bash
+./cartesian_hw.py --xyz-mm 350 50 150 --trim
+```
+
+The table shows each held joint setpoint, the average measured angle minus
+that setpoint, and the proposed command. The script subtracts this error
+from a fresh IK solution for the requested pose. If the preview looks
+reasonable and the arm can move freely, apply the correction.
+
+```bash
+./cartesian_hw.py --xyz-mm 350 50 150 --trim --execute
+```
+
+This reads the feedback again and sends at most one slow joint move.
+The script skips motion when already within tolerance. It checks the
+result against the original target. No correction is saved for later moves.
+If tracking still fails, inspect the arm with its operator before continuing.
+
+Trim requires a completed, unrestricted hold within 20 mm of the target.
+It checks five samples over at least 0.6 seconds, rejects joint variation
+above 0.25° and requires the new IK solution to be within 1° of each held
+setpoint. Both the average joint error and the proposed setpoint change
+must be within 2° per joint. Speed is capped at 0.05 rad/s. This estimate
+assumes the load stays constant. Use an external reference to verify
+physical tool accuracy.
+
+### Repeatable joint home
+
+Run `./cartesian_hw.py --home` to compare current encoder readings with a
+fixed target of 0° for shoulder pan, shoulder lift, elbow flex, wrist flex
+and wrist roll. This check only reads feedback. RUA saves a separate rest
+pose when you enable the arm and uses it for the return during disable.
+
+The zero pose extends the tool about 400 mm forward on the soft-gripper
+model. Check clearance along the whole sweep, including the wrist camera
+and cables. With the arm in `holding`, run the following at the start of
+each trial to move to the reference and verify it.
+
+```bash
+./cartesian_hw.py --home --execute --speed 0.1 --duration 4
+```
+
+The command sends a joint target through RUA and leaves the gripper at
+its existing setting. It skips the move if every joint already measures
+within 1° of home. After a move, the script waits for a holding sample
+at least 750 ms past job completion. It prints each signed joint error
+and the largest absolute error. Both commands return success with
+`HOME_VERIFIED=1` when all five joints pass. A failed check returns a
+nonzero exit code.
+
+The reference helps compare runs. To check physical repeatability, compare
+the tool with a fixed mark on the bench each time. Joint readings alone
+cannot reveal a shifted base or an incorrect encoder zero.
+
+#### Correct a steady shoulder or elbow error
+
+If RUA completed the zero move and the arm is still holding it, check that
+the gripper is unloaded and the arm and cables can move freely. Preview the
+correction with `./cartesian_hw.py --home --trim`. The preview reads five
+samples over at least 0.6 seconds and prints the proposed setpoints in
+the table's joint order. The exit status still reflects the measured pose.
+
+To apply one correction and check the result, run
+`./cartesian_hw.py --home --trim --execute`. The controller measures again
+and offsets each affected setpoint by 75% of the steady error in the
+opposite direction, capped at 1.5° per joint and 0.05 rad/s. Verification
+uses the original 0° targets and 1° tolerance.
+
+Trim requires a completed, unrestricted zero move. It rejects sample
+variation above 0.25°, errors above 3°, and out-of-tolerance joints other
+than shoulder lift and elbow flex. The adjustment only applies to this
+hold. If the error persists, inspect the load, cable routing and servo
+tracking with the arm operator before another move.
 
 ### Hardware camera
 
-RUA supports registered wrist and overhead camera feeds. List camera names
-and capture a JPEG through the SDK without moving the arm.
+Watch the wrist camera in a desktop window. You can leave this running
+in a second terminal while using the controller. Press **Q** or **Esc**
+to close the window.
+
+```bash
+./cartesian_hw.py --live
+```
+
+The viewer uses Tkinter and Pillow to request up to five SDK JPEGs per
+second. It opens no motion session and saves no images. The footer shows
+the frame age when RUA provides a capture timestamp, or time since the
+last distinct image was received otherwise.
+
+During a dropout the last picture stays on screen with a red warning.
+**DELAYED** means the camera timestamp is at least two seconds old.
+**STALE** means the viewer has received no new picture for two seconds
+or a request failed. The viewer retries temporary failures automatically.
+Wait for the warning to clear before relying on the picture, and keep a
+direct view of the arm during motion.
+
+If the feed stays stale, run `./cartesian_hw.py --list-cameras` in another
+terminal. If the wrist camera is missing, RUA currently has no available
+feed under that name. Check the camera with the robot operator.
+
+List camera names or capture a single JPEG with these commands.
 
 ```bash
 ./cartesian_hw.py --list-cameras
@@ -153,12 +258,12 @@ and capture a JPEG through the SDK without moving the arm.
 ```
 
 Set `RUA_WRIST_CAMERA` in `.env` to the listed camera name if it differs
-from `wrist`. Pass `--camera NAME` to override the snapshot camera or to
+from `wrist`. Pass `--camera NAME` to override the preview or snapshot camera or to
 require that feed with `--execute`.
 The RUA CLI also provides `rua camera list` and
 `rua camera snapshot wrist --out wrist.jpg`.
 
-For the live view, use RUA's existing
+For live video over LiveKit, use RUA's existing
 [TypeScript browser viewer](https://github.com/Hebbian-Robotics/rua/blob/23c71da5e946dfe5b6e7db82c2907993cdd2837d/examples/typescript/viewer/README.md).
 After building it according to the [viewer instructions](https://github.com/Hebbian-Robotics/rua/blob/23c71da5e946dfe5b6e7db82c2907993cdd2837d/docs/install-from-source.md#build-the-viewer),
 run this from the RUA checkout:
