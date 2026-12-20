@@ -93,6 +93,85 @@ A successfully tracked approximation exits with status 0. Tracking errors
 over 2 mm or 1° cause an error exit. The CSV contains measured
 feedback in seconds, metres and radians.
 
+## Cartesian control on hardware
+
+Use [cartesian_hw.py](cartesian_hw.py) with a running RUA server connected to
+the calibrated physical SO-101. Follow the pinned RUA
+[hardware quickstart](https://github.com/Hebbian-Robotics/rua/blob/23c71da5e946dfe5b6e7db82c2907993cdd2837d/docs/getting-started.md) for a local arm or
+[cloud quickstart](https://github.com/Hebbian-Robotics/rua/blob/23c71da5e946dfe5b6e7db82c2907993cdd2837d/docs/cloud-quickstart.md) for an assigned arm.
+The script can use the source SDK built by `./setup.sh` or an installed
+`hebbian-rua` SDK compatible with your server.
+The local SDK defaults to `http://127.0.0.1:8792`. For an assigned arm,
+sign in with `rua auth login`. In the ignored `.env` beside the script, set
+`RUA_API_URL` from `rua auth status`, `RUA_ROBOT` to the robot ID from
+`rua arms robots`, and `RUA_USE_CLI_AUTH=1`. The script requests a temporary
+token from the CLI at startup. An exported `RUA_API_TOKEN` takes precedence.
+For several arms on one controller, pass `--arm NAME` using the arm role.
+
+Read the measured pose and preview a target while the arm is disabled.
+
+```bash
+./cartesian_hw.py --state
+./cartesian_hw.py --xyz-mm 200 0 150 --direct
+```
+
+The hardware controller reads the arm's configured base pose from RUA.
+XYZ is relative to `base_link`, with the same units and orientation
+conventions as the simulator. `--rpy-deg` and `--quat` are optional.
+The default path previews intermediate XYZ samples every 30 mm, up to
+12 segments. Use `--direct` for a single joint-space path to the Cartesian
+goal. Every preview must meet RUA's IK tolerance, and RUA plans and checks
+the actual motion using the calibrated arm configuration.
+
+For motion, check the physical workspace, keep the power cutoff accessible
+and enable the arm in the RUA viewer. Supervise the move.
+
+```bash
+./cartesian_hw.py --xyz-mm 200 0 150 --direct --duration 4 --execute
+```
+
+The script requests recording automatically when the server requires it.
+Use `--record` to request recording on servers where it is optional.
+`--execute` submits a job and leaves an already-enabled arm holding the
+target. The default joint-speed cap is 0.25 rad/s. The optional `--speed`
+and `--duration` control the speed cap and minimum move time.
+For a self-contained test on a disabled arm, add `--enable-and-return`.
+After a successfully tracked move it returns to the starting pose and turns
+off torque, following RUA's normal disable procedure. Keep the return path
+clear and the starting pose supported. Ctrl+C requests cancellation of an
+accepted job. The final position and orientation are estimated from RUA's
+measured joint feedback. A final error above 2 mm or 1° produces an error exit.
+
+### Hardware camera
+
+RUA supports registered wrist and overhead camera feeds. List camera names
+and capture a JPEG through the SDK without moving the arm.
+
+```bash
+./cartesian_hw.py --list-cameras
+./cartesian_hw.py --snapshot wrist.jpg
+```
+
+Set `RUA_WRIST_CAMERA` in `.env` to the listed camera name if it differs
+from `wrist`. Pass `--camera NAME` to override the snapshot camera or to
+require that feed with `--execute`.
+The RUA CLI also provides `rua camera list` and
+`rua camera snapshot wrist --out wrist.jpg`.
+
+For the live view, use RUA's existing
+[TypeScript browser viewer](https://github.com/Hebbian-Robotics/rua/blob/23c71da5e946dfe5b6e7db82c2907993cdd2837d/examples/typescript/viewer/README.md).
+After building it according to the [viewer instructions](https://github.com/Hebbian-Robotics/rua/blob/23c71da5e946dfe5b6e7db82c2907993cdd2837d/docs/install-from-source.md#build-the-viewer),
+run this from the RUA checkout:
+
+```bash
+pnpm start:viewer
+```
+
+Open http://127.0.0.1:8793/viewer/ and look under **Workspace** for the
+camera feeds. Set the same API URL and robot for the viewer when using an
+assigned arm. The [RUA camera guide](https://github.com/Hebbian-Robotics/rua/blob/23c71da5e946dfe5b6e7db82c2907993cdd2837d/docs/cameras.md) covers USB camera
+registration, LiveKit and the local JPEG preview option.
+
 ## Rebuild on Linux
 
 Run `./setup.sh` to download the pinned RUA checkout into `rua/` and build

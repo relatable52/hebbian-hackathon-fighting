@@ -24,6 +24,7 @@ __pycache__/
 /.aws/
 /.codex/
 /.agents/
+/.vscode/
 
 # Generated output and operating-system metadata
 *.log
@@ -35,3 +36,4 @@ Thumbs.db
 *:Zone.Identifier
 /amit_kumar/Hebbian_Hackathon/SO-101-base-frame.png
 /amit_kumar/Hebbian_Hackathon/trajectory.csv
+/amit_kumar/Hebbian_Hackathon/wrist.jpg
