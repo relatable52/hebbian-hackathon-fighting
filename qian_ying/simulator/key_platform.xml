@@ -39,16 +39,19 @@
     <light pos="0.3 -0.35 1.1" dir="-0.1 0.25 -1" type="directional" diffuse="0.75 0.75 0.75"/>
     <geom name="floor" type="plane" size="0 0 0.05" material="floor"/>
 
-    <!-- Platform: 110 x 84 mm, top at Z=35 mm. Near edge at X=190 mm. -->
-    <body name="key_platform" pos="0.245 0 0.0175">
-      <geom name="platform_top" type="box" size="0.055 0.042 0.0175" material="platform_finish"
+    <!-- Platform: 170 x 140 mm, top at Z=35 mm. Robot-facing pickup edge at X=190 mm. -->
+    <body name="key_platform" pos="0.275 0 0.0175">
+      <geom name="platform_top" type="box" size="0.085 0.070 0.0175" material="platform_finish"
             friction="0.55 0.005 0.0001" condim="3"/>
-      <site name="platform_edge" pos="-0.055 0 0.0175" size="0.002" rgba="0 0 0 0"/>
+      <site name="platform_edge" pos="-0.085 0 0.0175" size="0.002" rgba="0 0 0 0"/>
+      <!-- Target key body origin after sliding toward the robot. The bow
+           overhangs the platform by 18 mm at this position. -->
+      <site name="key_slide_goal" pos="-0.058 0 0.0195" size="0.002" rgba="0 0 0 0"/>
     </body>
 
-    <!-- 90 x 37 x 4 mm practice key, with its bow overhanging the near edge
-         by approximately 10 mm. Its centre of mass remains on the platform. -->
-    <body name="practice_key" pos="0.225 0 0.0376">
+    <!-- 90 x 37 x 4 mm practice key. The bow starts 30 mm inside the
+         platform edge and can slide 48 mm toward the robot before pickup. -->
+    <body name="practice_key" pos="0.265 0 0.0376">
       <freejoint name="key_free"/>
       <include file="assets/key_geoms.xml"/>
       <!-- Subtle moulded details are visual only. Collision is supplied by the meshes. -->
@@ -67,13 +70,14 @@
       <geom type="capsule" fromto="0.0334 0.0085 0.00208 0.0367 0.005 0.00208" size="0.00022" rgba="0.32 0.36 0.40 1" mass="0" contype="0" conaffinity="0"/>
       <geom type="capsule" fromto="0.0367 0.005 0.00208 0.030 0.005 0.00208" size="0.00022" rgba="0.32 0.36 0.40 1" mass="0" contype="0" conaffinity="0"/>
       <site name="key_head_grasp" pos="-0.029 0 0.002" size="0.002" rgba="0 0 0 0"/>
+      <site name="key_bow_edge" pos="-0.045 0 0" size="0.001" rgba="0 0 0 0"/>
       <site name="key_tip" pos="0.045 -0.001 0" size="0.001" rgba="0 0 0 0"/>
     </body>
 
     <include file="assets/lock_fixture.xml"/>
 
     <!-- Close-ups for examining placement, grasp and key insertion. -->
-    <camera name="key_overhead" pos="0.225 0 0.28" quat="1 0 0 0" fovy="35"/>
+    <camera name="key_overhead" pos="0.275 0 0.345" quat="1 0 0 0" fovy="35"/>
     <camera name="key_closeup" pos="0.32 -0.16 0.20" mode="targetbody" target="practice_key" fovy="35"/>
     <camera name="lock_front" pos="0.165 -0.118 0.17" mode="targetbody" target="lock_fixture" fovy="50"/>
     <camera name="lock_keyway" pos="0.24 0.035 0.32" mode="targetbody" target="practice_padlock" fovy="40"/>

@@ -52,16 +52,33 @@ def standalone_scene():
     return model, data
 
 
+def contact_geom_name(model, geom_id):
+    geom = model.geom(geom_id)
+    if geom.name:
+        return geom.name
+    # The pinned SO-101 model uses unnamed collision geoms for the fingers
+    # and links. Resolve their mesh names so those contacts are observable.
+    if geom.type[0] == mujoco.mjtGeom.mjGEOM_MESH:
+        return model.mesh(geom.dataid[0]).name
+    return model.body(geom.bodyid[0]).name
+
+
+def key_contact_geoms(model, data):
+    contacts = set()
+    for contact in data.contact[:data.ncon]:
+        names = (contact_geom_name(model, contact.geom1), contact_geom_name(model, contact.geom2))
+        if any(name.startswith("key_collision_") for name in names):
+            contacts.update(name for name in names if not name.startswith("key_collision_"))
+    return contacts
+
+
 def key_state(model, data):
     """Simulation ground truth for placement/contact checks on the evaluator side."""
     body = data.body("practice_key")
-    contacts = set()
-    for contact in data.contact[:data.ncon]:
-        names = (model.geom(contact.geom1).name, model.geom(contact.geom2).name)
-        if any(name.startswith("key_collision_") for name in names):
-            contacts.update(name for name in names if not name.startswith("key_collision_"))
     velocity = data.joint("key_free").qvel
     lock = data.body("practice_padlock")
+    platform_edge = data.site("platform_edge").xpos
+    bow_edge = data.site("key_bow_edge").xpos
     return {
         "sampled_monotonic_ns": time.monotonic_ns(),
         "sim_time_s": float(data.time),
@@ -71,8 +88,13 @@ def key_state(model, data):
         "angular_velocity_rad_s": velocity[3:].tolist(),
         "head_grasp_site_m": data.site("key_head_grasp").xpos.tolist(),
         "tip_site_m": data.site("key_tip").xpos.tolist(),
-        "contact_geoms": sorted(contacts),
+        "contact_geoms": sorted(key_contact_geoms(model, data)),
         "mass_kg": float(model.body_mass[model.body("practice_key").id]),
+        "platform": {
+            "pickup_edge_m": platform_edge.tolist(),
+            "slide_goal_m": data.site("key_slide_goal").xpos.tolist(),
+            "bow_overhang_m": float(platform_edge[0] - bow_edge[0]),
+        },
         "lock": {
             "position_m": lock.xpos.tolist(),
             "quaternion_wxyz": lock.xquat.tolist(),
@@ -106,12 +128,7 @@ def lock_geometry_check(model, data):
         )
         key_joint.qpos[3:] = quat
         mujoco.mj_forward(model, probe)
-        contacts = set()
-        for contact in probe.contact[:probe.ncon]:
-            names = (model.geom(contact.geom1).name, model.geom(contact.geom2).name)
-            if any(name.startswith("key_collision_") for name in names):
-                contacts.update(name for name in names if name.startswith("lock_"))
-        return sorted(contacts)
+        return sorted(name for name in key_contact_geoms(model, probe) if name.startswith("lock_"))
 
     # Confirm the blade can enter straight down from free space to 55 mm.
     for depth in np.linspace(-0.005, 0.055, 61):
@@ -138,8 +155,9 @@ def settle_check(model, data):
     state = key_state(model, data)
     fixture_contacts = []
     for contact in data.contact[:data.ncon]:
-        names = (model.geom(contact.geom1).name, model.geom(contact.geom2).name)
-        if any(name.startswith("lock_") for name in names) and any(name.startswith("arm_") for name in names):
+        names = (contact_geom_name(model, contact.geom1), contact_geom_name(model, contact.geom2))
+        if (any(name.startswith("lock_") or name == "platform_top" for name in names)
+                and any(name.startswith("arm_") for name in names)):
             fixture_contacts.append(names)
     position = np.array(state["position_m"])
     if (abs(position[2] - 0.037) > 0.0008
@@ -147,6 +165,7 @@ def settle_check(model, data):
             or np.linalg.norm(state["linear_velocity_m_s"]) > 0.002
             or np.linalg.norm(state["angular_velocity_rad_s"]) > 0.05
             or "platform_top" not in state["contact_geoms"]
+            or state["platform"]["bow_overhang_m"] > -0.025
             or any(name.startswith("arm_") for name in state["contact_geoms"])
             or fixture_contacts
             or any(warning.number for warning in data.warning)):
@@ -156,7 +175,55 @@ def settle_check(model, data):
     return state
 
 
-def render_previews(model, data, directory):
+def slide_to_edge_check(model, data):
+    """Test sliding on the platform using a horizontal force on the free key."""
+    probe = mujoco.MjData(model)
+    probe.qpos[:] = data.qpos
+    probe.ctrl[:] = data.ctrl
+    mujoco.mj_forward(model, probe)
+    body_id = model.body("practice_key").id
+    start = probe.body("practice_key").xpos.copy()
+    goal = probe.site("key_slide_goal").xpos.copy()
+    edge_x = probe.site("platform_edge").xpos[0]
+
+    # Apply a controlled push at the key's centre of mass until it nears the
+    # goal. Remove the force before the edge and let friction stop the key.
+    # This tests the surface and key dynamics independently of robot motion.
+    for _ in range(round(3 / model.opt.timestep)):
+        if probe.body("practice_key").xpos[0] <= goal[0] + 0.0015:
+            break
+        velocity_x = probe.joint("key_free").qvel[0]
+        probe.xfrc_applied[body_id, 0] = -np.clip(0.065 + 0.6 * (0.035 + velocity_x), 0, 0.12)
+        mujoco.mj_step(model, probe)
+        if key_contact_geoms(model, probe) - {"platform_top"}:
+            raise RuntimeError("Key hit another object while sliding")
+    else:
+        raise RuntimeError("Key did not reach the pickup edge")
+
+    probe.xfrc_applied[body_id] = 0
+    for _ in range(round(0.8 / model.opt.timestep)):
+        mujoco.mj_step(model, probe)
+    mujoco.mj_forward(model, probe)
+    state = key_state(model, probe)
+    if (np.linalg.norm(np.array(state["position_m"]) - goal) > 0.002
+            or not 0.016 <= state["platform"]["bow_overhang_m"] <= 0.020
+            or state["head_grasp_site_m"][0] >= edge_x
+            or probe.xipos[body_id, 0] <= edge_x
+            or np.linalg.norm(state["linear_velocity_m_s"]) > 0.002
+            or np.linalg.norm(state["angular_velocity_rad_s"]) > 0.05
+            or state["contact_geoms"] != ["platform_top"]
+            or any(warning.number for warning in probe.warning)):
+        raise RuntimeError(f"Key did not settle at the pickup edge: {state}")
+    return probe, {
+        "slide_distance_m": float(start[0] - state["position_m"][0]),
+        "position_m": state["position_m"],
+        "bow_overhang_m": state["platform"]["bow_overhang_m"],
+        "head_grasp_site_m": state["head_grasp_site_m"],
+        "settled": True,
+    }
+
+
+def render_previews(model, data, directory, edge_data):
     directory.mkdir(parents=True, exist_ok=True)
     camera = mujoco.MjvCamera()
     camera.lookat[:] = [0.13, 0.025, 0.11]
@@ -171,6 +238,9 @@ def render_previews(model, data, directory):
                            ("lock_keyway", "lock_keyway")):
             renderer.update_scene(data, camera=view)
             Image.fromarray(renderer.render()).save(directory / f"{name}.png")
+        for view in ("key_overhead", "key_closeup"):
+            renderer.update_scene(edge_data, camera=view)
+            Image.fromarray(renderer.render()).save(directory / f"{view}_at_edge.png")
 
 
 def run_connected(directory):
@@ -249,8 +319,9 @@ def main():
         mujoco.viewer.launch(model, data, show_left_ui=False)
     else:
         result = settle_check(model, data)
+        edge_data, result["slide_check"] = slide_to_edge_check(model, data)
         if args.render:
-            render_previews(model, data, args.render)
+            render_previews(model, data, args.render, edge_data)
             (args.render / "placement.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result, indent=2))
 

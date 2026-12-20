@@ -1,8 +1,10 @@
 # Continuous audio and SO-101 motion capture
 
 The [practice-padlock simulator](simulator/README.md) adds a free 90 × 37 ×
-4 mm key, raised platform and inverted 4M padlock in its holder to the team's
-SO-101 MuJoCo scene for future grasp and key-insertion trials.
+4 mm key, enlarged sliding platform and inverted 4M padlock in its holder to
+the team's SO-101 MuJoCo scene. The contact-driven robot demo slides the key
+with the upper fixed finger, closes the lower moving finger under the exposed
+bow and lifts it.
 
 Run the recorder on the computer connected to your microphone. While the team
 controls the assigned SO-101 through RUA Cloud, the recorder keeps one
