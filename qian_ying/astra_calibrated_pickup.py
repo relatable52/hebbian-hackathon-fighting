@@ -43,6 +43,7 @@ class AstraPickup(Pickup):
         self.visual_offset = None
         self.visual_score = None
         self.trim_total = np.zeros(3)
+        self.grasp_offset_px = 8.0
         self.order = ['observe', 'bridge', *APPROACH, *RISE]
 
     def check_start_sweep(self, start, goal, jaw):
@@ -95,7 +96,9 @@ class AstraPickup(Pickup):
             # The prior taught placements supply only relative geometric
             # references. Re-preview the adapted positions directly on resume.
             self.goals = {n: self.path[n].get('preview',self.path[n]['q']) for n in self.order}
-            await self.retarget_placement(json.loads(resume_start.read_text()))
+            placement = json.loads(resume_start.read_text())
+            await self.retarget_placement(placement)
+            self.trim_total = np.asarray(placement.get('trim_total_mm', [0., 0., 0.])) / 1000
             require(math.dist(self.s.measured_joints, self.goals[resume_pose]) < .056,
                     'Current arm position is outside the adapted approach checkpoint.')
         else:
@@ -253,7 +256,7 @@ class AstraPickup(Pickup):
         expected = self.path[name]['measured']
         position_bias = np.asarray(xyz(self.s)) - expected['xyz']
         joint_bias = np.asarray(self.s.measured_joints) - expected['q']
-        require(np.linalg.norm(position_bias) < 9 and np.linalg.norm(joint_bias) < .06,
+        require(np.linalg.norm(position_bias) < (10.5 if self.grasp_offset_px > 8 and self.visual_score >= .85 else 9) and np.linalg.norm(joint_bias) < .06,
                 'The observed arm tracking deviation exceeds the adaptive corridor.')
         pending = self.order[self.order.index(name):]
         for key in pending:
@@ -316,13 +319,15 @@ class AstraPickup(Pickup):
         height_error = reference_height - xyz(self.s)[2]
         if abs(height_error) > 2.:
             delta = np.array([0., 0., np.clip(height_error/1000, -.002, .002)])
-        require(np.linalg.norm(self.trim_total+delta)<.009,'Local trim reached its validated correction range.')
         old_target=np.asarray(self.path[PINCH]['position']); orientation=self.path[PINCH]['orientation']
         requested=delta.copy()
         # The SO-101 has no independent yaw axis. Rotate the requested
         # orientation with its radial reach direction during lateral trims.
-        for scale in (1., .5, .25):
-            delta=requested*scale; target=old_target+delta
+        for scale in (1., .5, .25, .125):
+            delta=requested*scale
+            if np.linalg.norm(self.trim_total+delta) >= .009:
+                continue
+            target=old_target+delta
             a=old_target[:2]-[.0388353,0.]; b=target[:2]-[.0388353,0.]
             yaw=math.atan2(b[1],b[0])-math.atan2(a[1],a[0])
             target_orientation=hw.rotate_orientation(orientation,yaw)
@@ -362,18 +367,18 @@ class AstraPickup(Pickup):
                        'wrist_template_offset_px': self.visual_offset.tolist() if self.visual_offset is not None else None,
                        'wrist_template_similarity': self.visual_score,
                        'allowed_next_poses_in_safe_order': allowed, 'calibrated_pose_xyz_mm': {n: [round(x*1000,2) for x in self.path[n]['position']] for n in allowed},
-                       'alignment_verified': self.aligned, 'retention_opening': self.grasp_gap, 'previous': self.history[-2:]}
+                       'alignment_verified': self.aligned, 'retention_opening': self.grasp_gap, 'previous': [entry['decision'] for entry in self.history[-2:]]}
         instructions = ('You control one supervised real SO-101 key pickup. Use the provided live wrist image and encoder feedback. '
             'The key is already overhanging its calibrated 40 mm stand. The open lower fixed finger approaches underneath the bow; '
             'the moving upper finger closes on the broad faces. Align the gripper with the visible key so its approach is perpendicular to the selected bow edge '
             'and the jaws have a broad, centred contact area. Aim toward the solid middle of the exposed key, nearer the neck of the bow when the lower finger has clearance. '
             'Avoid the hole, the outer rim and the blade region that must enter the lock. Use the estimated blade approach angle and current wrist image to assess alignment. '
             'Select one action. For move_batch choose an ordered prefix of the allowed next poses, '
-            'one to ten movements, based on the current feedback. These are measured and previewed safe pose candidates. '
+            'one to ten movements, based on the current feedback. Copy the exact first pose names in order, without omitting any intermediate name. These are measured and previewed safe pose candidates. '
             'The executor checks feedback between every movement and at stored visual checkpoints. At the initial elevated view, select adapt when the '
             'detected key is in a new placement; its current image coordinates will be projected to the stand plane and the approach replanned. '
             'Select align for a small correction within 14 pixels of the reference. At the 329_53 pinch checkpoint, choose trim when the current wrist '
-            'template offset exceeds 8 pixels; the local image projection supplies a small bounded tool correction. Choose close when the bow and jaws appear aligned. '
+            f'template offset exceeds {self.grasp_offset_px:g} pixels; the local image projection supplies a small bounded tool correction. Choose close when the bow and jaws appear aligned and the current match is strong. '
             'After real gripper contact, choose a lift batch using the allowed raised poses. Verify only at the top if key retention appears plausible. '
             'Abort or reassess whenever uncertain. Return strict JSON. Empty poses for actions other than move_batch.')
         payload = {'model': MODEL, 'instructions': instructions, 'input': [{'role':'user','content':[
@@ -433,7 +438,7 @@ class AstraPickup(Pickup):
                 await self.trim_pinch(); continue
             if action == 'close' and phase == 'grasp checkpoint':
                 require(self.near() and open_jaw(self.s) and await self.side_check() and self.near(), 'Grasp visual checkpoint failed.')
-                if np.linalg.norm(self.visual_offset) > 8:
+                if np.linalg.norm(self.visual_offset) > self.grasp_offset_px or (self.grasp_offset_px > 8 and self.visual_score < .85):
                     print('Refining pinch using the current image offset before closure.',flush=True)
                     await self.trim_pinch(); continue
                 require(math.dist(xyz(self.s), self.path[PINCH]['measured']['xyz']) < 4.6, 'Measured pinch outside the newly observed grasp region.')
@@ -452,7 +457,15 @@ class AstraPickup(Pickup):
                 rise = xyz(self.s)[2]-self.grasp_height
                 result = retained(self.s,self.grasp_gap) and self.near() and rise >= 25 and await self.side_check()
                 print('PICKUP_VERIFIED',result,'lift_mm',round(rise,2),flush=True);return bool(result)
-            if action != 'move_batch' or not moves or moves != allowed[:len(moves)]:
+            if action == 'move_batch' and moves:
+                # Execute only the contiguous authorized prefix; ask again at a skipped checkpoint.
+                prefix = []
+                for proposed, expected in zip(moves, allowed):
+                    if proposed != expected:
+                        break
+                    prefix.append(proposed)
+                moves = prefix
+            if action != 'move_batch' or not moves:
                 print('Rejected action outside calibrated movement corridor.',flush=True);continue
             for name in moves:
                 if self.grasp_gap is not None: require(retained(self.s,self.grasp_gap), 'Grip retention changed.')
@@ -546,11 +559,11 @@ async def run(args):
     load_environment(HERE/'.env'); output=args.output; output.mkdir(parents=True,exist_ok=False); vision.start_detector()
     api=os.environ['RUA_API_URL']; robot=os.environ['RUA_ROBOT']; astra=configured_client(25)
     async with hw.RuaClient(api,robot=robot,bearer_token=auth_token(api)) as client:
-        test=AstraPickup(client,astra,output); await test.prepare(resume=args.resume_observation,resume_start=args.resume_start,resume_pose=args.resume_pose,recover_empty=args.recover_empty,resume_rest=args.resume_rest)
+        test=AstraPickup(client,astra,output); test.grasp_offset_px=args.grasp_offset_px; require(8 <= test.grasp_offset_px <= 15, "Invalid grasp tolerance."); await test.prepare(resume=args.resume_observation,resume_start=args.resume_start,resume_pose=args.resume_pose,recover_empty=args.recover_empty,resume_rest=args.resume_rest)
         if args.execute:
             status=await test.execute(resume=args.resume_observation,resume_start=args.resume_start,resume_pose=args.resume_pose,recover_empty=args.recover_empty,resume_rest=args.resume_rest); (output/'result.json').write_text(json.dumps({'success':status,'final_calibrated_pose':test.at},indent=2)+'\n');print('RESULT',status,test.at,flush=True)
         else: print('READ_ONLY_PREVIEW_PASSED',flush=True)
 
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--output',type=Path,required=True);parser.add_argument('--execute',action='store_true');parser.add_argument('--resume-observation',action='store_true');parser.add_argument('--resume-start',type=Path);parser.add_argument('--resume-pose',choices=SIDE,default='start');parser.add_argument('--recover-empty',action='store_true');parser.add_argument('--resume-rest',action='store_true');asyncio.run(run(parser.parse_args()))
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--output',type=Path,required=True);parser.add_argument('--execute',action='store_true');parser.add_argument('--resume-observation',action='store_true');parser.add_argument('--resume-start',type=Path);parser.add_argument('--resume-pose',choices=SIDE,default='start');parser.add_argument('--recover-empty',action='store_true');parser.add_argument('--resume-rest',action='store_true');parser.add_argument('--grasp-offset-px',type=float,default=8.,help='Supervised grasp image tolerance, 8–15 pixels');asyncio.run(run(parser.parse_args()))

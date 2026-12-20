@@ -426,3 +426,21 @@ Offline Realtime API checks on the saved wrist frame returned a validated
 slot target in 1.37 seconds, and a saved PCM sample returned a structured
 acoustic observation in 1.32 seconds. These checks used the configured
 GPT-Realtime-2.1 model and did not connect to the arm.
+
+### Restart refinements
+
+The next supervised trial verified pickup and transport again using
+GPT-Realtime-2.1. For a strong wrist-template match, the operator may request
+`--grasp-offset-px 15` on `astra_calibrated_pickup.py` to allow a less precise
+image alignment. The default is 8 pixels. Contact and retention remain required
+before transport. The controller preserves the accumulated trim on resume,
+scales an incremental trim within the original correction range, and executes
+only the contiguous authorized prefix of a model-selected movement batch.
+The model receives compact previous decisions to keep repeated requests small.
+
+For `astra_lock_search.py`, `--scan-left 10` scans ten degrees left and
+`--scan-left -10` scans ten degrees right from a verified elevated view. The
+latest run confirmed the key remained held at 4.86% opening. Wrist triangulation
+again identified the lock opening approximately 30 degrees away from a
+reachable insertion direction; insertion was stopped and the RUA connection
+closed at the operator's request.

@@ -65,7 +65,7 @@ async def reason(astra, image, obs, maximum_lift):
     decision = await asyncio.to_thread(astra.respond_json, {
         'model': MODEL, 'instructions': instructions,
         'input': [{'role': 'user', 'content': [{'type': 'input_text', 'text': json.dumps(obs)}, image_input(image)]}],
-        'reasoning': {'effort': 'low'}, 'max_output_tokens': 280, 'store': False,
+        'reasoning': {'effort': 'low'}, 'max_output_tokens': 850, 'store': False,
         'text': {'format': {'type': 'json_schema', 'name': 'lock_search', 'strict': True, 'schema': SCHEMA}},
     })
     decision['model_latency_s'] = round(time.monotonic() - start, 2)
@@ -138,8 +138,8 @@ async def lift(controller, state, lift_mm):
 async def scan_left(controller, state, degrees):
     """Turn the elevated view towards the user's identified search sector."""
     require(xyz(state)[2] >= 160, 'Raise the retained key before scanning sideways.')
-    require(0 < degrees <= 30, 'The scan batch is limited to 30 degrees.')
-    count = math.ceil(degrees / 10)
+    require(0 < abs(degrees) <= 30, 'The scan batch is limited to 30 degrees.')
+    count = math.ceil(abs(degrees) / 10)
     increment = math.radians(degrees / count)
     for _ in range(count):
         expected = np.asarray(state.commanded_joints).copy()
@@ -195,7 +195,7 @@ async def main(args):
             async with client.session(record=True):
                 await lift(controller, state, max_lift)
             state, image, obs = await observe(client, arm, output, 2)
-        if args.execute and args.scan_left > 0:
+        if args.execute and args.scan_left != 0:
             async with client.session(record=True):
                 await scan_left(controller, state, args.scan_left)
             state, image, obs = await observe(client, arm, output, 3)
