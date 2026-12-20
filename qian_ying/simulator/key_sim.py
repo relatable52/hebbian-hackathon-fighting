@@ -15,24 +15,27 @@ FIXTURE = RUA / "examples/mujoco_sim"
 ENVIRONMENT = HERE / "key_platform.xml"
 TIMESTEP = 0.001
 
-# Use the same pinned robot, plant transport and camera helper as RUA's fixture.
-sys.path.insert(0, str(FIXTURE))
-
-from arm_config import load_server_arms
-from camera_server import CAMERA_SOCKET_NAME, CameraServer
-from mujoco_runtime import mujoco
-from PIL import Image
-from scene import (build_scene, camera_snapshot, command_delay_seconds,
-                   overview_camera, scene_name)
-from settings import MujocoSettings
-from sim_plant import PlantArm, serve_plants
-from so101_model import So101MujocoModelPin, prepare_so101_mujoco_model
-
+import mujoco
 import numpy as np
+
+
+def camera_snapshot(model, data):
+    # A standalone snapshot needs neither RUA nor a server connection.
+    snapshot = mujoco.MjData(model)
+    snapshot.qpos[:] = data.qpos
+    snapshot.qvel[:] = data.qvel
+    snapshot.ctrl[:] = data.ctrl
+    snapshot.time = data.time
+    mujoco.mj_forward(model, snapshot)
+    return snapshot
 
 
 def standalone_scene():
     """Attach the same soft-gripper SO-101 for a local, unconnected preview."""
+    sys.path.insert(0, str(FIXTURE))
+    from scene import scene_name
+    from so101_model import So101MujocoModelPin, prepare_so101_mujoco_model
+
     scene = mujoco.MjSpec.from_file(str(ENVIRONMENT))
     model_path = prepare_so101_mujoco_model(So101MujocoModelPin.load())
     arm = mujoco.MjSpec.from_file(str(model_path))
@@ -224,6 +227,8 @@ def slide_to_edge_check(model, data):
 
 
 def render_previews(model, data, directory, edge_data):
+    from PIL import Image
+
     directory.mkdir(parents=True, exist_ok=True)
     camera = mujoco.MjvCamera()
     camera.lookat[:] = [0.13, 0.025, 0.11]
@@ -244,6 +249,15 @@ def render_previews(model, data, directory, edge_data):
 
 
 def run_connected(directory):
+    sys.path.insert(0, str(FIXTURE))
+    from arm_config import load_server_arms
+    from camera_server import CAMERA_SOCKET_NAME, CameraServer
+    from PIL import Image
+    from scene import (build_scene, camera_snapshot, command_delay_seconds,
+                       overview_camera, scene_name)
+    from settings import MujocoSettings
+    from sim_plant import PlantArm, serve_plants
+
     configs = load_server_arms(directory)
     settings = MujocoSettings(environment=ENVIRONMENT, timestep_seconds=TIMESTEP)
     model, data = build_scene(configs, settings)

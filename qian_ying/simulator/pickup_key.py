@@ -7,15 +7,13 @@ from pathlib import Path
 import subprocess
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
-
-from key_sim import (
-    camera_snapshot, contact_geom_name, key_contact_geoms, key_state, mujoco, standalone_scene,
-)
+if __package__:
+    from .key_sim import camera_snapshot, contact_geom_name, key_contact_geoms, key_state, mujoco, standalone_scene
+else:
+    from key_sim import camera_snapshot, contact_geom_name, key_contact_geoms, key_state, mujoco, standalone_scene
 
 
 ARM_JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")
-FINGERS = {"arm_fixed_finger", "arm_moving_finger"}
 GRIPPER_FORCE_FRACTION = 0.1  # SO-101 soft-gripper profile
 SLIDE_PITCH_DEG = 55.
 SLIDE_ROLL_DEG = -25.
@@ -27,6 +25,8 @@ class VideoRecorder:
     """Two simultaneous MuJoCo views and real simulation-time annotations."""
 
     def __init__(self, model, directory):
+        from PIL import ImageFont
+
         self.directory = directory
         self.width, self.height = 640, 480
         self.renderer = mujoco.Renderer(model, self.height, self.width)
@@ -53,6 +53,8 @@ class VideoRecorder:
         )
 
     def frame(self, model, data, phase, checkpoint=None):
+        from PIL import Image, ImageDraw
+
         snapshot = camera_snapshot(model, data)
         image = Image.new("RGB", (2 * self.width, self.height))
         for i, camera in enumerate(self.cameras):
@@ -82,26 +84,34 @@ class VideoRecorder:
 
 
 class PickupTrial:
-    def __init__(self, model, data, recorder=None):
+    def __init__(self, model, data, recorder=None, *, arm_prefix="arm_", stop_on_fixture_contact=False,
+                 pickup_origin_xy=None):
         self.model, self.data = model, data
         self.recorder = recorder
-        joints = [model.joint(f"arm_{name}") for name in ARM_JOINTS]
+        self.arm_prefix = arm_prefix
+        self.stop_on_fixture_contact = stop_on_fixture_contact
+        self.pickup_origin_xy = pickup_origin_xy
+        self.fixed_finger = arm_prefix + "fixed_finger"
+        self.moving_finger = arm_prefix + "moving_finger"
+        self.fingers = {self.fixed_finger, self.moving_finger}
+        joints = [model.joint(arm_prefix + name) for name in ARM_JOINTS]
         self.qadr = np.array([joint.qposadr[0] for joint in joints])
         self.dadr = np.array([joint.dofadr[0] for joint in joints])
         self.lower = np.array([joint.range[0] for joint in joints])
         self.upper = np.array([joint.range[1] for joint in joints])
-        self.actuators = np.array([model.actuator(f"arm_{name}").id for name in ARM_JOINTS])
-        self.gripper = model.actuator("arm_gripper").id
+        self.actuators = np.array([model.actuator(arm_prefix + name).id for name in ARM_JOINTS])
+        self.gripper = model.actuator(arm_prefix + "gripper").id
         model.actuator_forcerange[self.gripper] *= GRIPPER_FORCE_FRACTION
-        self.tool_id = model.site("arm_gripper_frame").id
+        self.tool_id = model.site(arm_prefix + "gripper_frame").id
         self.ik_data = mujoco.MjData(model)
-        self.pan_origin = data.joint("arm_shoulder_pan").xanchor.copy()
+        self.pan_origin = data.joint(arm_prefix + "shoulder_pan").xanchor.copy()
         self.geom_names = [contact_geom_name(model, i) for i in range(model.ngeom)]
-        self.moving_arm_geoms = {
-            i for i in range(model.ngeom)
-            if model.body(model.geom(i).bodyid[0]).name.startswith("arm_")
-            and model.body(model.geom(i).bodyid[0]).name != "arm_base_link"
-        }
+        base = model.body(arm_prefix + "base_link").id
+        descendants = {base}
+        for body in range(base + 1, model.nbody):
+            if model.body_parentid[body] in descendants:
+                descendants.add(body)
+        self.moving_arm_geoms = {i for i in range(model.ngeom) if model.geom_bodyid[i] in descendants - {base}}
         self.key_geom = model.geom("key_visual").id
         mesh = model.mesh(model.geom(self.key_geom).dataid[0])
         self.key_vertices = model.mesh_vert[mesh.vertadr[0]:mesh.vertadr[0] + mesh.vertnum[0]]
@@ -184,24 +194,26 @@ class PickupTrial:
             names = (self.geom_names[contact.geom1], self.geom_names[contact.geom2])
             if any(name.startswith("key_collision_") for name in names):
                 contacts.update(name for name in names if not name.startswith("key_collision_"))
-                if FINGERS.intersection(names):
+                if self.fingers.intersection(names):
                     key = self.data.body("practice_key")
                     local_z = (contact.pos - key.xpos) @ key.xmat.reshape(3, 3)[:, 2]
-                    upper_face |= "arm_fixed_finger" in names and local_z > 0.001
-                    lower_face |= "arm_moving_finger" in names and local_z < -0.001
+                    upper_face |= self.fixed_finger in names and local_z > 0.001
+                    lower_face |= self.moving_finger in names and local_z < -0.001
             if (any(i in self.moving_arm_geoms for i in contact.geom)
-                    and any(name in ("platform_top", "floor") or name.startswith("lock_") for name in names)):
+                    and any(name in ("platform_top", "platform_support", "robot_riser", "floor") or name.startswith("lock_") for name in names)):
                 pair = " / ".join(sorted(names))
                 self.fixture_contacts[pair] = max(self.fixture_contacts.get(pair, 0.), -float(contact.dist))
+        if self.stop_on_fixture_contact and self.fixture_contacts:
+            raise RuntimeError(f"Pickup stopped on arm/fixture contact: {self.fixture_contacts}")
         if self.phase == "Slide key with upper finger":
             self.slide_steps += 1
-            self.upper_contact_steps += int("arm_fixed_finger" in contacts)
+            self.upper_contact_steps += int(self.fixed_finger in contacts)
             self.upper_face_steps += int(upper_face)
-        if not self.closing_started and "arm_moving_finger" in contacts:
+        if not self.closing_started and self.moving_finger in contacts:
             self.lower_contacts_before_close += 1
         if self.phase == "Hold lifted key":
             self.hold_steps += 1
-            self.dual_contact_steps += int(FINGERS <= contacts)
+            self.dual_contact_steps += int(self.fingers <= contacts)
             self.opposed_face_steps += int(upper_face and lower_face)
             self.min_hold_clearance = min(self.min_hold_clearance, self.key_clearance())
         if self.steps % 20 == 0:
@@ -211,7 +223,7 @@ class PickupTrial:
                 "tool_position_m": self.data.site(self.tool_id).xpos.tolist(),
                 "key_position_m": self.data.body("practice_key").xpos.tolist(),
                 "key_quaternion_wxyz": self.data.body("practice_key").xquat.tolist(),
-                "joint_positions_radians": np.r_[self.data.qpos[self.qadr], self.data.joint("arm_gripper").qpos[0]].tolist(),
+                "joint_positions_radians": np.r_[self.data.qpos[self.qadr], self.data.joint(self.arm_prefix + "gripper").qpos[0]].tolist(),
                 "joint_targets_radians": np.r_[self.data.ctrl[self.actuators], self.data.ctrl[self.gripper]].tolist(),
                 "key_contact_geoms": sorted(contacts),
                 "upper_face_contact": bool(upper_face),
@@ -252,7 +264,7 @@ class PickupTrial:
     def slide(self):
         self.wait(1.)
         start = self.checkpoint("initial", True)
-        start_x, start_y, _ = start["position_m"]
+        start_x, start_y = self.pickup_origin_xy if self.pickup_origin_xy is not None else start["position_m"][:2]
         press_x, press_y = start_x - 0.025, start_y - 0.007
         top = self.surface_height
         edge_x = self.data.site("platform_edge").xpos[0]
@@ -268,7 +280,7 @@ class PickupTrial:
             self.move_tool([press_x, press_y, z], 0.35)
             self.wait(0.12)
             mujoco.mj_forward(self.model, self.data)
-            if "arm_fixed_finger" in key_contact_geoms(self.model, self.data):
+            if self.fixed_finger in key_contact_geoms(self.model, self.data):
                 break
         else:
             raise RuntimeError("The fixed finger did not reach the key")
@@ -297,7 +309,7 @@ class PickupTrial:
         self.move_tool([x, press_y, z], 0.4)
         self.wait(0.25)
         edge = self.checkpoint("at_edge", True)
-        if (set(edge["contact_geoms"]) != {"platform_top", "arm_fixed_finger"}
+        if (set(edge["contact_geoms"]) != {"platform_top", self.fixed_finger}
                 or not 0.015 <= edge["platform"]["bow_overhang_m"] <= 0.025
                 or np.linalg.norm(edge["linear_velocity_m_s"]) > 0.002):
             raise RuntimeError(f"The upper jaw did not hold the key at the pickup edge: {edge}")
@@ -314,7 +326,7 @@ class PickupTrial:
             self.wait(0.15)
             mujoco.mj_forward(self.model, self.data)
         grasp = self.checkpoint("grasped", True)
-        if not FINGERS <= set(grasp["contact_geoms"]):
+        if not self.fingers <= set(grasp["contact_geoms"]):
             raise RuntimeError("The key was not contacted by both gripper fingers")
 
         self.phase = "Lift key"
@@ -336,7 +348,7 @@ class PickupTrial:
         upper_face_fraction = self.upper_face_steps / self.slide_steps
         clearance = self.key_clearance()
         self.min_hold_clearance = min(self.min_hold_clearance, clearance)
-        if (not FINGERS <= set(held["contact_geoms"])
+        if (not self.fingers <= set(held["contact_geoms"])
                 or "platform_top" in held["contact_geoms"]
                 or clearance < 0.01
                 or self.min_hold_clearance < 0.01
